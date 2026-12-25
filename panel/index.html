@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B1220">
+<meta name="color-scheme" content="dark">
+<title>Maç Paneli</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B1220'/%3E%3Cpath d='M7 21l6-7 5 4 7-9' fill='none' stroke='%232DD4BF' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{--z:#0B1220;--k:#131D30;--k2:#1A2740;--c:#24334F;--y:#E8EEF7;--s:#A3B3CB;--t:#2DD4BF;--a:#FBBF24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--z);color:var(--y);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--t);outline-offset:2px}main:focus{outline:0}
+.kabuk{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:100vh}
+nav{border-right:1px solid var(--c);padding:22px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.logo{font-size:18px;font-weight:600;padding:0 12px 18px}
+nav button{display:flex;align-items:center;gap:11px;background:none;border:0;border-radius:10px;padding:10px 12px;color:var(--s);cursor:pointer;text-align:left}
+nav button:hover{background:var(--k)}
+nav button[aria-current=page]{background:var(--k2);color:var(--t)}
+nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{padding:24px clamp(16px,3vw,36px) 48px;max-width:1240px;width:100%}
+h1{font-size:24px;font-weight:600;margin:0}
+h2{font-size:17px;font-weight:600;margin:28px 0 12px}
+.ust{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:18px}
+.s{color:var(--s);font-size:13px}.t{color:var(--t)}.a{color:var(--a)}
+.durum{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--c);border-radius:12px;background:var(--k);padding:12px 14px;margin-bottom:18px}
+.durum.kotu{border-color:var(--a)}
+.durum ul{margin:4px 0 0;padding-left:18px}
+.nokta{width:9px;height:9px;border-radius:50%;background:var(--t);flex:none;margin-top:7px}.nokta.a{background:var(--a)}
+.izgara{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:14px;align-items:start}
+.kart{background:var(--k);border:1px solid var(--c);border-radius:14px;padding:16px}
+.kart.risk{border-top:3px solid var(--a)}.kart.iyi{border-top:3px solid var(--t)}
+.bas{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}
+.bas b{font-weight:600;font-size:16px}
+.et{font-size:12px;border:1px solid var(--c);border-radius:7px;padding:2px 8px;white-space:nowrap;color:var(--s)}
+.et.t{border-color:var(--t);color:var(--t)}.et.a{border-color:var(--a);color:var(--a)}
+.ayak{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:9px 0;border-top:1px solid var(--c)}
+.ayak .sag{text-align:right;white-space:nowrap}
+.say{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border-top:1px solid var(--c);padding-top:12px}
+.say b{display:block;font-size:19px;font-weight:600}
+.alt{border-top:1px solid var(--c);margin-top:12px;padding-top:10px;display:grid;gap:3px}
+.sat{display:flex;justify-content:space-between;gap:12px}
+.dug{background:var(--k2);border:1px solid var(--c);border-radius:9px;padding:8px 14px;cursor:pointer;min-height:38px}
+.dug:hover{border-color:var(--t)}.dug.ana{background:var(--t);color:#06231F;border-color:var(--t);font-weight:600}
+input,select{background:var(--k);border:1px solid var(--c);border-radius:9px;padding:8px 11px;min-height:40px;width:100%}
+label{display:grid;gap:4px;font-size:13px;color:var(--s)}label input,label select{font-size:15px;color:var(--y)}
+.form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.form>label{flex:1 1 150px}
+.kay{overflow-x:auto;border:1px solid var(--c);border-radius:14px;background:var(--k)}
+table{border-collapse:collapse;width:100%;font-size:14px}th{font-weight:500;color:var(--s);font-size:13px}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--c);white-space:nowrap}th:first-child,td:first-child{text-align:left}tr:last-child td{border-bottom:0}
+.cub{height:8px;border-radius:4px;background:var(--k2);overflow:hidden;margin-top:8px}.cub i{display:block;height:100%;background:var(--t)}.cub i.a{background:var(--a)}
+.bos{color:var(--s);border:1px dashed var(--c);border-radius:12px;padding:16px}
+details summary{cursor:pointer;color:var(--s);font-size:13px;margin-top:10px}
+@media(max-width:760px){
+.kabuk{display:block}.logo{display:none}
+nav{position:fixed;inset:auto 0 0 0;height:auto;z-index:5;background:var(--k);border:0;border-top:1px solid var(--c);flex-direction:row;padding:6px 4px calc(6px + env(safe-area-inset-bottom));gap:0}
+nav button{flex:1;flex-direction:column;gap:2px;font-size:11px;padding:6px 0;min-width:0}nav button[aria-current=page]{background:none}
+main{padding:18px 14px 96px}}
+</style>
+</head>
+<body>
+<div class="kabuk"><nav aria-label="Ana menü" id="nav"></nav><main id="ana" tabindex="-1"><p>Yükleniyor…</p></main></div>
+<script src="veri.js"></script>
+<script>
+let V=window.VERI; const $=(s,k=document)=>k.querySelector(s), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f=(x,d=2)=>Number(x).toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d}), Y=(x,d=0)=>(x<0?'-':'')+'%'+f(Math.abs(x)*100,d), TL=x=>f(x,Number.isInteger(+x)?0:2)+' TL';
+const Z=s=>new Date(/[Z+]/.test(s.slice(10))?s:s+'Z'), TZ={timeZone:'Europe/Istanbul'};
+const saat=s=>Z(s).toLocaleTimeString('tr-TR',{...TZ,hour:'2-digit',minute:'2-digit'}), gunAd=s=>Z(s).toLocaleDateString('tr-TR',{...TZ,day:'numeric',month:'short',weekday:'short'}), gunK=s=>Z(s).toLocaleDateString('sv-SE',TZ);
+const SY=[['bugun','Bugün','M3 11l9-8 9 8v10H3z M9 21v-7h6v7'],['kupon','Kuponlar','M3 7h18v4a2 2 0 000 4v3H3v-3a2 2 0 000-4z M14 7v11'],['mac','Maçlar','M4 6h16M4 12h16M4 18h16'],['karne','Karne','M5 20V11M12 20V4M19 20v-6'],['kasa','Kasa','M3 7h18v13H3z M3 7l12-4v4 M16 13h2'],['ajan','Ajanlar','M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z M9 12l2 2 4-4']];
+const kasa={oku(){try{return Object.assign({sinir:0,kayit:[]},JSON.parse(localStorage.kasa||'{}'))}catch{return{sinir:0,kayit:[]}}},yaz(k){localStorage.kasa=JSON.stringify(k)}};
+const buAy=()=>gunK(new Date().toISOString()).slice(0,7), harcanan=k=>k.kayit.filter(x=>x.gun.startsWith(buAy())).reduce((a,x)=>a+x.tutar,0), doldu=()=>{const k=kasa.oku();return k.sinir>0&&harcanan(k)>=k.sinir};
+const kup=id=>V.kupon.find(k=>k.id===id), DR={acik:['Sonuç bekliyor',''],kazandi:['Kazandı','t'],kismi:['Kısmen ödedi','a'],kaybetti:['Kaybetti','a']};
+
+function durum(){
+  const yas=V.alindi?(Date.now()-Z(V.alindi))/36e5:1e9,u=V.uyari.slice();if(yas>V.tazeSaat)u.unshift({d:'kirmizi',m:`Oranlar ${Math.floor(yas)} saat önce alındı. Güncellenene kadar bu sayfaya güvenme.`});
+  const k=u.some(x=>x.d==='kirmizi');
+  return `<div class="durum ${k?'kotu':''}"><span class="nokta ${u.length?'a':''}"></span><div><b>${k?'Muhafız: dikkat gerekiyor':u.length?'Muhafız: sistem çalışıyor, bilmen gerekenler var':'Muhafız: her şey yolunda'}</b>${u.length?`<ul>${u.map(x=>`<li>${E(x.m)}</li>`).join('')}</ul>`:''}</div></div>`}
+function neden(k,a){const s=[`Pinnacle'a göre gerçek ihtimali ${Y(a.p)}`,`adil oran ${f(1/a.p)}, iddaa ${f(a.o)}`];s.push(a.h==null?'oran hareketi henüz ölçülmedi':a.h>.005?`olasılık ${f(a.h*100,1)} puan arttı`:a.h<-.005?`olasılık ${f(-a.h*100,1)} puan azaldı`:'oran sabit');return s.join('; ')}
+function kart(k){
+  const T=V.tur[k.tur],h=k.hesap,s=k.sonuc||{durum:'acik',ayak:[]},yuk=T.risk==='yüksek',sis=k.k<k.ayak.length,gizle=doldu(),oran=k.ayak.reduce((a,x)=>a*x.o,1);
+  const et=s.durum!=='acik'?`<span class="et ${DR[s.durum][1]}">${DR[s.durum][0]}</span>`:T.risk==='kıyas'?'<span class="et">Analizsiz</span>':yuk?'<span class="et a">Yüksek risk</span>':`<span class="et ${k.guven==='A'?'t':''}">Güven ${E(k.guven)}</span>`;
+  return `<article class="kart ${yuk?'risk':T.risk==='kıyas'?'':'iyi'}"><div class="bas"><div><b>${E(T.ad)}</b><div class="s">${sis?`${k.ayak.length} maçtan ${k.k}'${{2:'si',3:'ü',4:'ü'}[k.k]||'i'} tutarsa öder`:k.ayak.length===1?'Tek maç':`${k.ayak.length} maç, hepsi tutmalı`}</div></div>${et}</div>
+  ${k.ayak.map((a,i)=>{const r=s.ayak[i],sk=V.skor[a.mac];return `<div class="ayak"><div>${E(a.ev)} – ${E(a.dep)}<div class="s">${gunAd(a.t)} ${saat(a.t)}, ${E(V.lig[a.lig])}</div></div><div class="sag"><b>${E(a.ad)}</b> &nbsp;${f(a.o)}<div class="s ${r===true?'t':r===false?'a':''}">${sk==='iptal'?'İptal':sk?`${sk[0]}-${sk[1]} ${r?'tuttu':'yattı'}`:'ihtimal '+Y(a.p)}</div></div></div>`}).join('')}
+  <div class="say"><div><span class="s">${sis?'En çok ödeme':'Toplam oran'}</span><b>${sis?(gizle?'–':TL(Math.round(h.hepsi))):f(oran)}</b></div><div><span class="s">${sis?'Kâra geçme':'Tutma ihtimali'}</span><b class="${yuk?'a':'t'}">${Y(h.p_kar)}</b></div><div><span class="s">Beklenen</span><b class="a">${Y(h.bek)}</b></div></div>
+  <div class="alt s">${gizle?'<span class="a">Aylık sınırın doldu, tutarlar gizlendi.</span>':`<div class="sat"><span>${sis?`${h.kolon} kolon x ${h.misli} TL`:'Örnek tutar'}</span><span>${TL(h.tutar)}</span></div>${sis?`<div class="sat"><span>Yalnız ${k.k} maç tutarsa (en az)</span><span class="${h.enaz<h.tutar?'a':''}">${TL(Math.round(h.enaz))}</span></div><div class="sat"><span>Bir şey ödeme ihtimali</span><span>${Y(h.p_oder)}</span></div>`:`<div class="sat"><span>Tutarsa ödenen</span><span>${TL(Math.round(h.hepsi))}</span></div>`}`}
+  ${s.net!=null?`<div class="sat"><span>Sanal sonuç</span><span class="${s.net>0?'t':'a'}">${s.net>0?'+':''}${TL(s.net)}</span></div>`:''}</div>
+  <details><summary>Neden bu maçlar?</summary><div class="s">${T.risk==='kıyas'?'Analiz yok: yalnızca iddaa\'nın en düşük oranlı iki favorisi. Bizim kuponlar bunu geçemezse analiz işe yaramıyor demektir.':k.ayak.map(a=>`<p>${E(a.ev)}: ${E(neden(k,a))}.</p>`).join('')}</div></details></article>`}
+const bolum=(ad,K)=>K.length?`<h2>${ad}</h2><div class="izgara">${K.map(kart).join('')}</div>`:'';
+const S={
+bugun(){
+  const bg=gunK(new Date().toISOString()),g=V.kupon.filter(k=>V.tur[k.tur].gun&&k.gun>=bg).map(k=>k.gun).sort()[0],K=V.kupon.filter(k=>V.tur[k.tur].gun?k.gun===g:k.sonuc.durum==='acik'),sr=Object.keys(V.tur),B=t=>K.filter(k=>t(k.tur)).sort((a,b)=>sr.indexOf(a.tur)-sr.indexOf(b.tur)),bos=Object.keys(V.bos||{});
+  const gt=g?new Date(g+'T09:00:00Z').toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'}):'';
+  return `<div class="ust"><h1>${g?(g===bg?'Bugün, ':'Sıradaki gün, ')+gt:'Bugün'}</h1><span class="et a">Parasız deneme</span><span class="s">Oranlar: ${V.alindi?gunAd(V.alindi)+' '+saat(V.alindi):'yok'}</span></div>${durum()}
+  ${K.length?bolum('Günlük',B(t=>['tek','guvenli','dengeli'].includes(t)))+bolum('Sistem kuponları',B(t=>t.startsWith('sistem')))+bolum('Birkaç güne yayılan',B(t=>['kombo','yuksek'].includes(t)))+bolum('Kıyas',B(t=>t==='kiyas')):'<p class="bos">Bugün kurala uyan kupon yok. Sistem zorla kupon doldurmaz.</p>'}
+  ${bos.length&&K.length?`<p class="bos" style="margin-top:20px">Bugün verilmeyenler: ${bos.map(t=>E(V.tur[t].ad)).join(', ')}. Kurala uyan yeterli maç yok.</p>`:''}`},
+kupon(){const s=S.suz||'hepsi',K=V.kupon.slice().reverse().filter(k=>s==='hepsi'||k.tur===s);
+  return `<div class="ust"><h1>Kuponlar</h1></div><div class="form" style="margin-bottom:16px"><label>Kupon türü<select data-suz><option value="hepsi">Hepsi</option>${Object.entries(V.tur).map(([t,x])=>`<option value="${t}" ${t===s?'selected':''}>${E(x.ad)}</option>`).join('')}</select></label></div>${K.length?`<div class="izgara">${K.slice(0,60).map(kart).join('')}</div>`:'<p class="bos">Bu türde kupon yok.</p>'}<p class="s">Verilen kupon kilitlidir, sonradan değiştirilemez.</p>`},
+mac(){const l=S.lig||'',M=V.maclar.filter(m=>!l||String(m.lig)===l),L=[...new Set(V.maclar.map(m=>String(m.lig)))];
+  return `<div class="ust"><h1>Maçlar</h1><span class="s">${V.maclar.length} yaklaşan maç</span></div><div class="form" style="margin-bottom:16px"><label>Lig<select data-lig><option value="">Tüm ligler</option>${L.map(x=>`<option value="${x}" ${x===l?'selected':''}>${E(V.lig[x])}</option>`).join('')}</select></label></div>
+  ${V.maclar.some(m=>m.lig===52)?'':'<p class="bos">Süper Lig takipte. İddaa şu an önümüzdeki günler için Süper Lig maçı açmamış; açılınca burada görünecek.</p>'}
+  ${M.length?`<div class="kay" tabindex="0" role="region" aria-label="Maç tablosu"><table><thead><tr><th>Maç</th><th>En güçlü seçim</th><th>İhtimal</th><th>Adil oran</th><th>İddaa</th><th>Fark</th><th>Hareket</th></tr></thead><tbody>${M.map(m=>{const s=m.sec.filter(x=>['101','102','103'].includes(x.k)).sort((a,b)=>b.p-a.p)[0];return s?`<tr><td>${E(m.ev)} – ${E(m.dep)}<div class="s">${gunAd(m.t)} ${saat(m.t)}, ${E(V.lig[m.lig])}</div></td><td>${E(s.ad)}</td><td>${Y(s.p)}</td><td>${f(1/s.p)}</td><td>${f(s.o)}</td><td class="${s.b>0?'t':'a'}">${Y(s.b)}</td><td>${s.h==null?'–':(s.h>0?'+':'')+f(s.h*100,1)}</td></tr>`:''}).join('')}</tbody></table></div><p class="s">Fark: iddaa oranının adil orana göre durumu. Eksi, oynayanın aleyhine.</p>`:'<p class="bos">Maç yok.</p>'}`},
+karne(){const K=V.karne,T=Object.entries(K.tur),n=T.filter(([t])=>t!=='kiyas').reduce((a,[,x])=>({net:a.net+x.net,tutar:a.tutar+x.tutar}),{net:0,tutar:0});
+  return `<div class="ust"><h1>Karne</h1></div><div class="kart"><b>Karar kuralı</b><p class="s" style="margin:4px 0 0">${K.hedef} maç sonuçlanınca bakılır. Sanal sonuç eksideyse gerçek parayla oynanmaması önerilir. O zamana kadar bu sayfadan sonuç çıkarma.</p><div class="cub"><i style="width:${Math.min(100,K.mac/K.hedef*100)}%"></i></div><div class="sat s" style="margin-top:6px"><span>${K.mac} / ${K.hedef} maç</span><span>Sanal sonuç: ${n.net>0?'+':''}${TL(n.net)}</span></div>${K.mac>=K.hedef?`<p class="${n.net>0?'t':'a'}">${n.net>0?'Sanal sonuç artıda. Yine de şans payı olabilir; önce birlikte inceleyelim.':'Sanal sonuç ekside. Kural gereği gerçek parayla oynamaman önerilir.'}</p>`:''}</div>
+  <h2>Kupon türleri</h2><div class="kay" tabindex="0" role="region" aria-label="Kupon türleri tablosu"><table><thead><tr><th>Kupon</th><th>Verilen</th><th>Biten</th><th>Kazanan</th><th>Sanal yatırılan</th><th>Beklenen</th><th>Gerçek</th></tr></thead><tbody>${T.map(([t,x])=>`<tr><td>${E(V.tur[t].ad)}</td><td>${x.verilen}</td><td>${x.biten}</td><td>${x.kazanan}</td><td>${TL(x.tutar)}</td><td>${x.biten?TL(x.bek):'–'}</td><td class="${x.net>0?'t':x.net<0?'a':''}">${x.biten?(x.net>0?'+':'')+TL(x.net):'–'}</td></tr>`).join('')}</tbody></table></div>
+  <h2>İhtimaller gerçekle uyuşuyor mu?</h2>${K.kal.length?`<div class="kay"><table><thead><tr><th>İhtimal aralığı</th><th>Maç</th><th>Beklenen isabet</th><th>Gerçek isabet</th></tr></thead><tbody>${K.kal.map(x=>`<tr><td>${E(x.ad)}</td><td>${x.n}</td><td>${Y(x.bek)}</td><td>${Y(x.ger)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="bos">Henüz sonuçlanan maç yok. İlk sonuçlar maçlar bittikten sonraki güncellemede gelir.</p>'}`},
+kasa(){const k=kasa.oku(),h=harcanan(k),o=k.sinir?h/k.sinir:0,ac=V.kupon.filter(x=>x.sonuc.durum==='acik');
+  return `<div class="ust"><h1>Kasa</h1><span class="s">Yalnızca bu cihazda saklanır</span></div><div class="izgara"><div class="kart"><span class="s">Bu ay oynanan</span><div style="font-size:26px;font-weight:600">${TL(h)}${k.sinir?` <span class="s">/ ${TL(k.sinir)}</span>`:''}</div>${k.sinir?`<div class="cub"><i class="${o>=.8?'a':''}" style="width:${Math.min(100,o*100)}%"></i></div>${o>=1?'<p class="a">Aylık sınırın doldu. Bu ay yeni kayıt eklenemez.</p>':''}`:'<p class="a">Önce aylık bir üst sınır koy.</p>'}</div>
+  <form class="kart form" id="fs"><label>Aylık üst sınır (TL)<input name="s" type="number" min="1" step="1" value="${k.sinir||''}" required></label><button class="dug">Sınırı kaydet</button><div class="s" style="flex-basis:100%">Kaybetmeyi göze aldığın tutarı yaz. Sınır ay içinde düşürülebilir, dolduktan sonra yükseltilemez.</div></form></div>
+  <h2>Oynadığın kuponu ekle</h2><form class="kart form" id="fk"><label>Kupon<select name="k">${ac.map(x=>`<option value="${E(x.id)}">${E(V.tur[x.tur].ad)}, ${E(x.gun)}</option>`).join('')}<option value="">Kendi kuponum</option></select></label><label>Tutar (TL)<input name="t" type="number" min="1" step="0.01" required></label><button class="dug ana">Ekle</button></form><p id="mes" class="a" aria-live="polite">${E(S.mes||'')}</p>
+  <h2>Kayıtlar</h2>${k.kayit.length?`<div class="kay"><table><thead><tr><th>Tarih</th><th>Kupon</th><th>Tutar</th><th>Durum</th><th></th></tr></thead><tbody>${k.kayit.map((x,i)=>{const q=kup(x.kupon);return `<tr><td>${E(x.gun)}</td><td>${q?E(V.tur[q.tur].ad):'Kendi kuponum'}</td><td>${TL(x.tutar)}</td><td>${q?DR[q.sonuc.durum][0]:'–'}</td><td><button class="dug" data-sil="${i}">Sil</button></td></tr>`}).reverse().join('')}</tbody></table></div>`:'<p class="bos">Kayıt yok.</p>'}
+  <p class="form" style="margin-top:16px"><button class="dug" data-yedek>Yedeği indir</button><label style="flex:0 1 260px">Yedekten yükle<input type="file" accept=".json" data-yukle></label></p><p class="s">Oyun eğlence olmaktan çıktıysa ara ver. YEDAM Danışma Hattı 115, ücretsizdir.</p>`},
+ajan(){const G={Veri:'Maçları ve iki sitenin oranlarını toplar',Analiz:'Gerçek ihtimali ve adil oranı hesaplar',Kupon:'Kurallara uyan kuponları hazırlar ve kilitler','Sonuç':'Biten maçların skorunu işler',Karne:'İsabeti ve sanal sonucu hesaplar',Kota:'Aylık ücretsiz istek hakkını izler'};
+  return `<div class="ust"><h1>Ajanlar</h1><span class="s">Son çalışma: ${gunAd(V.uretildi)} ${saat(V.uretildi)}</span></div>${durum()}<div class="izgara">${Object.entries(G).map(([a,g])=>{const x=V.ajan[a];return `<div class="kart"><div class="bas"><b>${a}</b><span class="et ${x&&x.ok?'t':'a'}">${!x?'Çalışmadı':x.ok?'Çalıştı':'Durdu'}</span></div><div class="s">${g}</div>${x?`<div class="alt"><span>${E(x.mesaj)}</span><span class="s">${saat(x.an)}, ${f(x.sn,1)} sn${x.deneme>1?', ikinci denemede':''}</span></div>`:''}</div>`}).join('')}
+  <div class="kart"><div class="bas"><b>Son kontrol</b><span class="et">Kurulmadı</span></div><div class="s">Maça yakın oranı yeniden bakacak. Buluta geçince açılacak.</div></div><div class="kart"><div class="bas"><b>Öğrenen</b><span class="et">Veri bekliyor</span></div><div class="s">Yeterli sonuç birikince yeni ayarları arka planda deneyecek.</div></div></div>
+  ${V.kota?`<h2>Aylık istek hakkı</h2><div class="kart"><div class="sat"><span>${V.kota[0]} / ${V.kota[1]} kullanıldı</span></div><div class="cub"><i class="${V.kota[0]/V.kota[1]>.85?'a':''}" style="width:${V.kota[0]/V.kota[1]*100}%"></i></div></div>`:''}`}};
+let ekran='bugun';
+function git(e,odak){ekran=SY.some(x=>x[0]===e)?e:'bugun';$('#nav').innerHTML='<div class="logo">Maç Paneli</div>'+SY.map(([i,a,p])=>`<button data-git="${i}" ${i===ekran?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>${a}</button>`).join('');$('#ana').innerHTML=S[ekran]();if(odak){scrollTo(0,0);$('#ana').focus({preventScroll:true})}}
+async function coz(x,p){const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),h=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveKey']),k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b(x.tuz),iterations:x.tur},h,{name:'AES-GCM',length:256},false,['decrypt']);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(x.iv)},k,b(x.veri))))}
+function parolaSor(x,m=''){$('#nav').innerHTML='<div class="logo">Maç Paneli</div>';$('#ana').innerHTML=`<h1>Paneli aç</h1><form class="kart form" id="fp" style="max-width:440px;margin-top:16px"><label style="flex-basis:100%">Panel parolası<input name="p" type="password" autocomplete="current-password" required></label><label style="display:flex;align-items:center;gap:8px;flex-basis:100%"><input name="h" type="checkbox" checked style="width:20px;min-height:20px">Bu cihazda hatırla</label><button class="dug ana">Aç</button><p class="a" aria-live="polite" style="margin:0">${E(m)}</p></form>`;
+  $('#fp').onsubmit=async e=>{e.preventDefault();e.stopPropagation();const p=e.target.p.value.trim(),h=e.target.h.checked;$('#fp p').textContent='Açılıyor…';try{V=await coz(x,p)}catch{return parolaSor(x,'Parola yanlış.')}if(h)localStorage.parola=p;basla()}}
+async function yukle(){let x;try{const r=await fetch('veri.enc.json',{cache:'no-store'});if(!r.ok)throw 0;x=await r.json()}catch{$('#ana').innerHTML='<h1>Veri alınamadı</h1><p>İnternet bağlantını kontrol et. Sistem henüz hiç çalışmadıysa ilk çalışmayı bekle.</p>';return}
+  if(localStorage.parola){try{V=await coz(x,localStorage.parola);return basla()}catch{delete localStorage.parola}}parolaSor(x)}
+if(V)basla();else yukle();
+function basla(){
+git(location.hash.slice(1));addEventListener('hashchange',()=>git(location.hash.slice(1),1));
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.git){if(location.hash.slice(1)===b.dataset.git)git(b.dataset.git,1);else location.hash=b.dataset.git}
+  if(b.dataset.sil!=null&&confirm('Bu kayıt silinsin mi?')){const k=kasa.oku();k.kayit.splice(+b.dataset.sil,1);kasa.yaz(k);git('kasa')}
+  if('yedek'in b.dataset){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(kasa.oku())],{type:'application/json'}));a.download='kasa-yedek.json';a.click()}});
+document.addEventListener('change',async e=>{const t=e.target;if('suz'in t.dataset){S.suz=t.value;git('kupon')}if('lig'in t.dataset){S.lig=t.value;git('mac')}
+  if('yukle'in t.dataset&&t.files[0]){try{const k=JSON.parse(await t.files[0].text());if(!(k.sinir>=0)||!Array.isArray(k.kayit)||k.kayit.some(x=>!(x.tutar>0)||!/^\d{4}-\d\d-\d\d$/.test(x.gun)))throw 0;if(confirm('Bu cihazdaki kasa kayıtlarının yerine yedek konsun mu?')){kasa.yaz(k);S.mes='Yedek yüklendi.'}}catch{S.mes='Bu dosya geçerli bir kasa yedeği değil.'}git('kasa');S.mes=''}});
+document.addEventListener('submit',e=>{e.preventDefault();const k=kasa.oku(),d=new FormData(e.target);S.mes='';
+  if(e.target.id==='fs'){const s=+d.get('s');if(k.sinir&&s>k.sinir&&doldu())S.mes='Sınır doldu; bu ay yükseltilemez.';else{k.sinir=s;kasa.yaz(k);S.mes='Sınır kaydedildi.'}}
+  if(e.target.id==='fk'){const t=+d.get('t'),son=k.kayit.at(-1),q=son&&kup(son.kupon);
+    if(!k.sinir)S.mes='Önce aylık üst sınır koy.';else if(harcanan(k)+t>k.sinir)S.mes=`Bu tutar aylık sınırını aşıyor. Kalan: ${TL(Math.max(0,k.sinir-harcanan(k)))}.`;
+    else if(q&&q.sonuc.durum==='kaybetti'&&t>son.tutar&&!confirm('Son kuponun kaybetti ve şimdi daha yüksek tutar yazıyorsun. Kaybı çıkarmaya çalışmak genelde kaybı büyütür. Yine de eklensin mi?'))S.mes='Kayıt eklenmedi.';
+    else{k.kayit.push({gun:gunK(new Date().toISOString()),kupon:d.get('k'),tutar:t});kasa.yaz(k);S.mes='Kayıt eklendi.'}}
+  git('kasa');S.mes=''})}
+</script>
+</body>
+</html>
