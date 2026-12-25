@@ -36,12 +36,14 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           I='system-images;android-34;google_apis;x86_64'; yes 2>/dev/null | sdkmanager "$I" emulator platform-tools > /dev/null || exit 1
           echo no | avdmanager create avd -n t -k "$I" --device pixel_6 > /dev/null || exit 1
-          emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > emu.log 2>&1 &
+          emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -dns-server 8.8.8.8,1.1.1.1 > emu.log 2>&1 &
           E=$!; sleep 15; kill -0 $E || { tail -20 emu.log; exit 1; }
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 emu.log; exit 1; }
           adb install mac-paneli.apk || exit 1
+          for i in $(seq 20); do adb shell dumpsys connectivity | grep -q 'VALIDATED' && echo 'internet hazir' && break; sleep 3; done
+          adb shell ping -c 1 -W 3 ugurk26.github.io | head -2
           adb shell am start -W -n mac.paneli/.Panel
-          for i in $(seq 12); do sleep 5; adb shell uiautomator dump /sdcard/e.xml > /dev/null 2>&1; adb exec-out cat /sdcard/e.xml > e.xml; grep -q 'Panel parolas' e.xml && T=1 && break; done
+          for i in $(seq 16); do sleep 5; adb shell uiautomator dump /sdcard/e.xml > /dev/null 2>&1; adb exec-out cat /sdcard/e.xml > e.xml; grep -q 'Panel parolas' e.xml && T=1 && break; [ $((i % 4)) = 0 ] && adb shell am force-stop mac.paneli && adb shell am start -n mac.paneli/.Panel > /dev/null; done
           grep -o 'text="[^"]\+"' e.xml | sort -u; adb logcat -d -b crash | tail -20
           [ "${T:-}" = 1 ] && echo 'Uygulama acildi, giris ekrani geldi' || { echo '::error::Giris ekrani gelmedi'; exit 1; }
       - name: Indirme sayfasina koy
