@@ -30,11 +30,11 @@ jobs:
           rm o/imza.p12; "$B/apksigner" verify --verbose mac-paneli.apk; "$B/aapt2" dump badging mac-paneli.apk | head -5; ls -l mac-paneli.apk
       - name: Sanal telefonda dene
         run: |
-          set -uo pipefail
+          set +e -u
           S="$ANDROID_HOME/cmdline-tools/latest/bin"; export PATH="$S:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           sudo chmod 666 /dev/kvm
-          I='system-images;android-34;google_apis;x86_64'; yes | sdkmanager "$I" emulator platform-tools > /dev/null
-          echo no | avdmanager create avd -n t -k "$I" --device pixel_6 > /dev/null
+          I='system-images;android-34;google_apis;x86_64'; yes 2>/dev/null | sdkmanager "$I" emulator platform-tools > /dev/null || exit 1
+          echo no | avdmanager create avd -n t -k "$I" --device pixel_6 > /dev/null || exit 1
           emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /dev/null 2>&1 &
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb install mac-paneli.apk || exit 1
