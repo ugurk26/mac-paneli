@@ -1,6 +1,7 @@
 """Ajanlarin cevrimdisi testleri: python src/test_sistem.py"""
 import copy, unittest
 from datetime import datetime, timedelta, timezone
+import bildir
 import sistem as s
 AN = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
 
@@ -26,9 +27,18 @@ class T(unittest.TestCase):
         self.assertGreaterEqual(len({s.gun(a['t']) for a in next(k for k in K if k['tur'] == 'kombo')['ayak']}), 2)
         self.assertTrue(all(len(k['ayak']) >= 4 for k in K if k['tur'].startswith('sistem')))
 
+    def test_cesit(self):
+        M = [mac(i, 3 + i/10, [se('101', .72, 1.20), se('104', .72, 1.19), se('108', .72, 1.22), se('1013', .72, 1.21)]) for i in range(9)]; K, *_ = ver(M)
+        for k in K:
+            if k['tur'] in ('guvenli', 'dengeli'): g = [s.grup(a['k']) for a in k['ayak']]; self.assertLessEqual(max(map(g.count, g)), 2); self.assertGreaterEqual(len(set(g)), 2)
+        z = [(a['mac'], a['k']) for k in K if k['tur'] in ('guvenli', 'dengeli') for a in k['ayak']]; self.assertEqual(len(z), len(set(z)))
+        self.assertIn('guvenli', [k['tur'] for k in ver([mac(i, 3, [se('108', .72, 1.2)]) for i in range(3)])[0]])          # tek bahis turu varsa kural gevser
+
     def test_zorla_doldurmaz_ve_baslamis_mac(self):
         K, yeni, bos = ver([mac(1, 3, [se('101', .75, 1.17)])]); self.assertEqual([k['tur'] for k in K], ['tek']); self.assertIn('guvenli', bos)
         self.assertEqual(ver([mac(1, -1, [se('101', .75, 1.17)])])[0], []); self.assertEqual(ver([mac(1, .2, [se('101', .75, 1.17)])])[0], [])
+
+    def test_tek_en_yuksek_ihtimal(self): self.assertEqual(ver([mac(1, 3, [se('101', .72, 1.30)]), mac(2, 3, [se('101', .84, 1.05)])])[0][0]['ayak'][0]['mac'], 'm2')
 
     def test_zayiflayan_elenir(self): self.assertNotIn('tek', [k['tur'] for k in ver([mac(1, 3, [se('101', .75, 1.17, -.03)])])[0]])
 
@@ -59,6 +69,20 @@ class T(unittest.TestCase):
         k = dict(v, maclar=[dict(m, oran=o((1.5, 4.4, 6.8), (5.4, 4.0, 1.32)))]); self.assertTrue(s.saglam(k, s.analiz(k, {}))); self.assertTrue(s.saglam(dict(v, maclar=[]), []))
         d = dict(Veri=dict(ok=True, mesaj='')); g = lambda dr, an: [x['d'] for x in s.muhafiz(dr, v, [], {}, (10, 250), an, 0, [])]
         self.assertEqual(g(d, AN), []); self.assertIn('kirmizi', g(d, AN + timedelta(hours=30))); self.assertIn('kirmizi', g(dict(Veri=dict(ok=False, mesaj='x')), AN))
+
+    def test_butce(self):
+        self.assertEqual(s.butce(225, AN), (12, True)); self.assertEqual(s.butce(45, AN), (1, False)); self.assertEqual(s.butce(8, AN), (0, False))
+        kalan = 250                                                                       # en yogun ay: her gun 6 oran + izin verilen tum skorlar + 2 son kontrol; hak ay sonuna yetmeli
+        for g in range(1, 32):
+            b, i = s.butce(kalan, datetime(2026, 12, g, 6, tzinfo=timezone.utc)); self.assertGreaterEqual(kalan, 7 if g < 31 else 6, g); kalan -= 6 + b + 2*i; self.assertGreaterEqual(kalan, 0, g)
+
+    def test_son_kontrol(self):
+        K, *_ = ver([mac(i, 3, [se('101', .75, 1.17)]) for i in range(3)]); AN = globals()['AN'] + timedelta(hours=1.5); ilk = copy.deepcopy(K); o = lambda x: {'players': {'0': dict(price=x, active=True)}}; q = []
+        def g(l): q.append(l); return [dict(fixtureId=f'm{i}', bookmakerOdds=dict(pinnacle=dict(markets={'101': dict(outcomes={'101': o(1.6), '102': o(4.), '103': o(5.5)})}))) for i in range(3)]
+        Sn = {}; n, z, _ = s.son_kontrol(Sn, K, {}, AN, True, g); self.assertEqual(len(q), 1); self.assertEqual((n, z), (len(Sn), len(Sn))); self.assertGreater(n, 0); self.assertLess(next(iter(Sn.values()))['p'], .65)
+        self.assertEqual(s.son_isle({}, K, {}, [dict(id='m0', sec=[dict(k='101', p=.6)])], AN - timedelta(hours=1)), (0, 0))      # kupon verilirken gorulen oran 'son kontrol' sayilmaz
+        self.assertEqual(K, ilk); self.assertEqual(s.son_kontrol({}, K, {}, AN, False, g)[0], 0); self.assertEqual(s.son_kontrol({}, K, {}, AN + timedelta(hours=9), True, g)[0], 0); self.assertEqual(len(q), 1)
+        V = dict(uyari=[], son=Sn, skor={}, uretildi=AN.isoformat(), kupon=[dict(k, sonuc=dict(durum='acik')) for k in K]); self.assertIn('Zayıflayan', bildir.metin(V, True)); self.assertIn('pas geçmek', bildir.metin(V)); self.assertIsNone(bildir.metin(dict(V, son={}), True))
 
     def test_dene(self):
         n = []; dr = {}

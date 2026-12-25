@@ -8,7 +8,7 @@ from hashlib import pbkdf2_hmac
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 R = Path(__file__).resolve().parent.parent; D = R/'data/sistem'; TUR = 600_000
-DOSYA = ('kuponlar.json', 'sonuclar.json', 'hareket.json', 'takimlar.json', 'anlik.json')
+DOSYA = ('kuponlar.json', 'sonuclar.json', 'hareket.json', 'takimlar.json', 'anlik.json', 'son.json')
 
 
 def parola():
