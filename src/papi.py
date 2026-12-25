@@ -1,5 +1,5 @@
 """OddsPapi istemcisi: anahtar ODDSPAPI_KEY'den okunur, her yanit diske yazilir (ayni istek iki kez harcanmaz)."""
-import gzip, hashlib, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import gzip, hashlib, http.client, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; C = R/'data/oddspapi'; C.mkdir(parents=True, exist_ok=True)
 ARA = {'historical-odds': 3.15, 'odds': .3}; _son = {}
@@ -28,8 +28,12 @@ def al(uc, taze=False, isle=None, **q):
         except urllib.error.HTTPError as e:       # adres anahtar icerir: yalniz kod ve mesaj aktarilir
             _son[uc] = time.time(); m = e.read().decode('utf-8', 'replace')[:300].replace(anahtar(), '***')
             if e.code == 404: v = None; break
-            if e.code == 429 and 'RATE_LIMITED' in m and d < 2: time.sleep(4); continue
+            if (e.code == 429 and 'RATE_LIMITED' in m or e.code >= 500) and d < 2: time.sleep(4); continue
             raise RuntimeError(f'OddsPapi {e.code}: {m}') from None
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:       # kopan baglanti, zaman asimi, yarim yanit
+            _son[uc] = time.time()
+            if d < 2: time.sleep(4); continue
+            raise RuntimeError(f'OddsPapi baglanti hatasi: {type(e).__name__}') from None
     if uc == 'account': return v       # hesap yaniti anahtar ve e-posta icerir: diske yazilmaz
     if isle: v = isle(v)
     f.write_bytes(gzip.compress(json.dumps(v).encode())); return v

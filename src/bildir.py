@@ -19,7 +19,7 @@ def metin(V, son=False):
 if __name__ == '__main__':
     t, s = (os.environ.get(x, '').strip() for x in ('TELEGRAM_TOKEN', 'TELEGRAM_SOHBET'))
     if not t or not s: print('bildirim kurulu degil, atlandi'); sys.exit()
-    m = metin(json.loads((R/'panel/veri.js').read_text(encoding='utf-8').removeprefix('window.VERI=').removesuffix(';')), '--son' in sys.argv)
+    V = json.loads((R/'panel/veri.js').read_text(encoding='utf-8').removeprefix('window.VERI=').removesuffix(';')); m = metin(V, V['calisma'] == 'son' if 'calisma' in V else '--son' in sys.argv)
     if not m: print('bildirilecek bir sey yok'); sys.exit()
     try:
         q = urllib.request.Request(f'https://api.telegram.org/bot{t}/sendMessage', json.dumps(dict(chat_id=s, text='Maç Paneli\n' + m)).encode(), {'Content-Type': 'application/json'})

@@ -53,15 +53,16 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(s.degerlendir(k, dict(m1='iptal', m2=[1, 0], m3=[0, 0]))['odeme'], 68, 2); self.assertEqual(s.degerlendir(k, dict(m1='iptal', m2=[1, 0], m3=[0, 0]))['durum'], 'kismi')
 
     def test_tuttu(self):
-        for sk, d in (((3, 1), '101 104 108 1010 1012'), ((0, 0), '102 105 109 1011 1013'), ((0, 2), '103 105 108 1011 1013'), ((2, 1), '101 104 108 1010 1013')):
-            self.assertEqual({k for S in s.PAZAR.values() for k in S if s.tuttu(k, sk)}, set(d.split()), sk)
+        for sk, d in (((3, 1), '101 104 108 1010 1012 101902 101903'), ((0, 0), '102 105 109 1011 1013 101902 101904'), ((0, 2), '103 105 108 1011 1013 101903 101904'), ((2, 1), '101 104 108 1010 1013 101902 101903')):
+            self.assertEqual({k for S in (*s.PAZAR.values(), s.CS) for k in S if s.tuttu(k, sk)}, set(d.split()), sk)
 
     def test_sonuc(self):
-        K = [dict(ayak=[dict(mac='a', t='2026-12-25T05:00:00'), dict(mac='b', t='2026-12-25T09:00:00'), dict(mac='c', t='2026-12-20T09:00:00'), dict(mac='d', t='2026-12-25T06:00:00')])]; S = {}; q = []
+        K = [dict(k=1, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t=t, k='102', p=.5, o=2.) for m, t in (('a', '2026-12-25T05:00:00'), ('b', '2026-12-25T09:00:00'), ('c', '2026-12-20T09:00:00'), ('d', '2026-12-25T06:00:00'))])]; S = {}; q = []
         p = lambda a, b: dict(participant1Score=a, participant2Score=b)
         def g(i): q.append(i); return dict(scores=dict(periods=dict(p1=p(1, 0), p2=p(0, 1), fulltime=p(1, 1), result=p(2, 1)))) if i == 'a' else None
         self.assertEqual(s.sonuc(K, S, AN, 9, g), (3, 1)); self.assertEqual(S, dict(a=[1, 1], c='iptal')); self.assertNotIn('b', q)     # b hala oynaniyor
         self.assertEqual(s.sonuc(K, {}, AN, 1, g)[0], 1)
+        q.clear(); t = '2026-12-25T05:00:00'; K = [dict(k=2, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t=t, k='103', p=p_, o=1.2) for m, p_ in (('z', .9), ('a', .6))])]; self.assertEqual(s.sonuc(K, {}, AN, 9, g)[0], 1); self.assertEqual(q, ['a'])      # once zayif secim; kupon yatti, 'z' icin hak harcanmaz
 
     def test_kapi_ve_muhafiz(self):
         o = lambda a, b: dict(pinnacle={'101': dict(zip(('101', '102', '103'), a))}, iddaa={'101': dict(zip(('101', '102', '103'), b))}); m = dict(id='x', lig=17, t='2026-12-26T12:00:00', ev='A', dep='B')
@@ -70,11 +71,51 @@ class T(unittest.TestCase):
         d = dict(Veri=dict(ok=True, mesaj='')); g = lambda dr, an: [x['d'] for x in s.muhafiz(dr, v, [], {}, (10, 250), an, 0, [])]
         self.assertEqual(g(d, AN), []); self.assertIn('kirmizi', g(d, AN + timedelta(hours=30))); self.assertIn('kirmizi', g(dict(Veri=dict(ok=False, mesaj='x')), AN))
 
+    def test_cifte_sans(self):
+        o = lambda c: dict(pinnacle={'101': {'101': 1.5, '102': 4.4, '103': 6.8}}, iddaa={'101': {'101': 1.32, '102': 4.0, '103': 5.4}, '101902': c}); f = lambda c: {x['k']: x for x in s.analiz(dict(alindi=AN.isoformat(), maclar=[dict(id='x', lig=17, t='2026-12-26T12:00:00', ev='A', dep='B', oran=o(c))]), {})[0]['sec']}
+        r = f({'101902': 1.05, '101903': 1.10, '101904': 2.2}); self.assertAlmostEqual(r['101902']['p'], r['101']['p'] + r['102']['p'], 3); self.assertAlmostEqual(r['101903']['p'], r['101']['p'] + r['103']['p'], 3); self.assertAlmostEqual(r['101904']['p'], r['102']['p'] + r['103']['p'], 3)
+        self.assertNotIn('101902', f({'101902': 1.6})); self.assertNotIn('101902', f({})); self.assertEqual(s.grup('101902'), 'sonuc')           # karismis oran kullanilmaz
+
+    def test_en_yuksek_ihtimal(self):
+        M = [mac(i, 3 + i/10, [se('101', .70, 1.30), se('101902', .82 - i/100, 1.10)] if i < 3 else [se('1010', .70, 1.30)] if i < 6 else [se('1013', .81, 1.10), se('104', .80, 1.11)]) for i in range(12)]
+        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'guvenli'); self.assertGreaterEqual(min(a['p'] for a in k['ayak']), .79); self.assertEqual(k['kural'], 4)
+        K, *_ = ver([mac(i, 3 + 11*i, [se('101902', .50, 1.9), se('1010', .45, 1.9)]) for i in range(8)]); self.assertIn('sistem1', [k['tur'] for k in K]); self.assertFalse([a for k in K for a in k['ayak'] if a['k'] in s.CS])      # sistem kuponuna cifte sans girmez
+
+    def test_zayif_gunde_kupon_yok(self):
+        t = [k['tur'] for k in ver([mac(i, 3 + 11*i, [se('101', .67, 1.3), se('1010', .67, 1.3)]) for i in range(8)] + [mac(20 + i, 4, [se('101', .67, 1.3), se('1010', .67, 1.3)]) for i in range(6)])[0]]; self.assertFalse(set(s.ISABET) & set(t))
+
+    def test_ana_calisma(self):
+        import contextlib, io, tempfile, json
+        from pathlib import Path
+        eski = {x: getattr(s, x) for x in ('R', 'D', 'al', 'kota')}; q = []
+        def al(uc, **z): q.append(uc); return []
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            try:
+                s.R = Path(t); s.D = s.R/'data/sistem'; s.al = al; s.kota = lambda: (10, 250); oku = lambda: json.loads((s.R/'panel/veri.js').read_text(encoding='utf-8')[12:-1])
+                self.assertEqual(s.main(son=True), 0); v = oku(); self.assertEqual((v['calisma'], [x['d'] for x in v['uyari']]), ('tam', ['sari'])); self.assertTrue(q)      # sabah atlanmis: son kontrol tam calismaya doner; mac yoklugu kirmizi degil
+                q.clear(); self.assertEqual(s.main(son=True), 0); self.assertEqual((oku()['calisma'], q), ('son', []))
+            finally: [setattr(s, x, y) for x, y in eski.items()]
+
+    def test_baglanti_yeniden(self):
+        import papi, io, tempfile
+        from pathlib import Path
+        from unittest import mock
+        n = []
+        def ac(u, timeout):
+            n.append(1)
+            if len(n) < 3: raise TimeoutError()
+            return io.BytesIO(b'[1]')
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(papi, 'C', Path(t)), mock.patch.object(papi, 'anahtar', lambda: 'GIZLI'), mock.patch.object(papi.urllib.request, 'urlopen', ac), mock.patch.object(papi.time, 'sleep', lambda x: None):
+            self.assertEqual(papi.al('x'), [1]); n[:] = [-9]*0
+            with mock.patch.object(papi.urllib.request, 'urlopen', mock.Mock(side_effect=OSError('GIZLI'))), self.assertRaises(RuntimeError) as h: papi.al('y')
+            self.assertNotIn('GIZLI', str(h.exception))
+
     def test_butce(self):
-        self.assertEqual(s.butce(225, AN), (12, True)); self.assertEqual(s.butce(45, AN), (1, False)); self.assertEqual(s.butce(8, AN), (0, False))
-        kalan = 250                                                                       # en yogun ay: her gun 6 oran + izin verilen tum skorlar + 2 son kontrol; hak ay sonuna yetmeli
+        self.assertEqual(s.butce(225, AN), (12, True)); self.assertEqual(s.butce(31, AN), (1, False)); self.assertEqual(s.butce(8, AN), (0, False))
+        self.assertEqual(s.butce(8, datetime(2026, 12, 31, 6, tzinfo=timezone.utc)), (4, True))      # ayin son gunu: oran istekleri ayrilir
+        kalan = 250                                                                       # en yogun ay: her gun oranlar + izin verilen tum skorlar + 2 son kontrol; hak ay sonuna yetmeli
         for g in range(1, 32):
-            b, i = s.butce(kalan, datetime(2026, 12, g, 6, tzinfo=timezone.utc)); self.assertGreaterEqual(kalan, 7 if g < 31 else 6, g); kalan -= 6 + b + 2*i; self.assertGreaterEqual(kalan, 0, g)
+            b, i = s.butce(kalan, datetime(2026, 12, g, 6, tzinfo=timezone.utc)); self.assertGreaterEqual(kalan, s.ORAN_ISTEK, g); kalan -= s.ORAN_ISTEK + b + 2*i; self.assertGreaterEqual(kalan, 0, g)
 
     def test_son_kontrol(self):
         K, *_ = ver([mac(i, 3, [se('101', .75, 1.17)]) for i in range(3)]); AN = globals()['AN'] + timedelta(hours=1.5); ilk = copy.deepcopy(K); o = lambda x: {'players': {'0': dict(price=x, active=True)}}; q = []
