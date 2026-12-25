@@ -33,7 +33,7 @@ jobs:
           python-version: '3.12'
           cache: pip
       - if: steps.hazir.outputs.tamam
-        run: pip install --only-binary=:all: -r requirements.txt
+        run: 'pip install --only-binary=:all: -r requirements.txt'
       - name: Testler
         if: steps.hazir.outputs.tamam
         run: python src/test_sistem.py
