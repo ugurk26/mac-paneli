@@ -1,0 +1,50 @@
+name: Telefon uygulamasi
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/apk.yml']
+permissions:
+  contents: write
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Derle ve imzala
+        run: |
+          set -euo pipefail
+          B=$(ls -d "$ANDROID_HOME"/build-tools/*/ | grep -v rc | sort -V | tail -1)
+          A=$(ls "$ANDROID_HOME"/platforms/android-3[4-9]/android.jar | sort -V | tail -1); echo "$B $A"
+          mkdir -p o/res/drawable o/sinif o/dex; cp android/{ikon,zemin,saha}.xml o/res/drawable/
+          "$B/aapt2" compile --dir o/res -o o/res.zip
+          "$B/aapt2" link -I "$A" --manifest android/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 -o o/ham.apk o/res.zip
+          javac -encoding UTF-8 --release 11 -cp "$A" -d o/sinif android/Panel.java
+          "$B/d8" --release --min-api 26 --lib "$A" --output o/dex $(find o/sinif -name '*.class')
+          (cd o/dex && zip -q ../ham.apk classes.dex)
+          "$B/zipalign" -f 4 o/ham.apk o/hizali.apk
+          P=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore o/imza.p12 -storetype PKCS12 -storepass "$P" -alias panel -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Mac Paneli" 2>/dev/null
+          "$B/apksigner" sign --ks o/imza.p12 --ks-pass "pass:$P" --out mac-paneli.apk o/hizali.apk
+          rm o/imza.p12; "$B/apksigner" verify --verbose mac-paneli.apk; "$B/aapt2" dump badging mac-paneli.apk | head -5; ls -l mac-paneli.apk
+      - name: Sanal telefonda dene
+        run: |
+          set -uo pipefail
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"; export PATH="$S:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sudo chmod 666 /dev/kvm
+          I='system-images;android-34;google_apis;x86_64'; yes | sdkmanager "$I" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n t -k "$I" --device pixel_6 > /dev/null
+          emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /dev/null 2>&1 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb install mac-paneli.apk || exit 1
+          adb shell am start -W -n mac.paneli/.Panel
+          for i in $(seq 12); do sleep 5; adb shell uiautomator dump /sdcard/e.xml > /dev/null 2>&1; adb exec-out cat /sdcard/e.xml > e.xml; grep -q 'Panel parolas' e.xml && T=1 && break; done
+          grep -o 'text="[^"]\+"' e.xml | sort -u; adb logcat -d -b crash | tail -20
+          [ "${T:-}" = 1 ] && echo 'Uygulama acildi, giris ekrani geldi' || { echo '::error::Giris ekrani gelmedi'; exit 1; }
+      - name: Indirme sayfasina koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view uygulama > /dev/null 2>&1 || gh release create uygulama --title 'Maç Paneli Android uygulaması' --notes 'Telefonda mac-paneli.apk dosyasına dokunup kur. Açılışta panel parolası istenir.'
+          gh release upload uygulama mac-paneli.apk --clobber
