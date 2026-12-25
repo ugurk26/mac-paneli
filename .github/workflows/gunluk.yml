@@ -1,8 +1,15 @@
 name: Gunluk calisma
 on:
   schedule:
-    - cron: '23 6 * * *'   # her gun 09.23 (Turkiye)
+    - cron: '23 6 * * *'   # 09.23 (Turkiye): oranlar ve yeni kuponlar
+    - cron: '37 11 * * *'  # 14.37: son kontrol
+    - cron: '37 16 * * *'  # 19.37: son kontrol
   workflow_dispatch:
+    inputs:
+      son:
+        description: Yalniz son kontrol
+        type: boolean
+        default: false
 permissions:
   contents: write
   pages: write
@@ -20,6 +27,7 @@ jobs:
     env:
       ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
       PANEL_PAROLA: ${{ secrets.PANEL_PAROLA }}
+      SON: ${{ (inputs.son || (github.event_name == 'schedule' && github.event.schedule != '23 6 * * *')) && '--son' || '' }}
     steps:
       - id: hazir
         name: Gizli ayarlar hazir mi
@@ -44,7 +52,14 @@ jobs:
         name: Ajanlar
         if: steps.hazir.outputs.tamam
         continue-on-error: true
-        run: python -W ignore src/sistem.py
+        run: python -W ignore src/sistem.py $SON
+      - name: Telefona bildir
+        if: steps.hazir.outputs.tamam
+        continue-on-error: true
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_SOHBET: ${{ secrets.TELEGRAM_SOHBET }}
+        run: python src/bildir.py $SON
       - name: Sifrele ve kaydet
         if: steps.hazir.outputs.tamam
         run: |
