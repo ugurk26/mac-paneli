@@ -27,6 +27,9 @@ class T(unittest.TestCase):
         self.assertGreaterEqual(len({s.gun(a['t']) for a in next(k for k in K if k['tur'] == 'kombo')['ayak']}), 2)
         self.assertTrue(all(len(k['ayak']) >= 4 for k in K if k['tur'].startswith('sistem')))
 
+    def test_kural5_mac_sayisi(self):
+        K, *_ = ver(); self.assertEqual({k['tur']: (len(k['ayak']), k['k']) for k in K if k['tur'] in s.ISABET}, dict(tek=(1, 1), guvenli=(2, 2), dengeli=(3, 3), kombo=(4, 4)))
+
     def test_cesit(self):
         M = [mac(i, 3 + i/10, [se('101', .72, 1.20), se('104', .72, 1.19), se('108', .72, 1.22), se('1013', .72, 1.21)]) for i in range(9)]; K, *_ = ver(M)
         for k in K:
@@ -78,7 +81,7 @@ class T(unittest.TestCase):
 
     def test_en_yuksek_ihtimal(self):
         M = [mac(i, 3 + i/10, [se('101', .70, 1.30), se('101902', .82 - i/100, 1.10)] if i < 3 else [se('1010', .70, 1.30)] if i < 6 else [se('1013', .81, 1.10), se('104', .80, 1.11)]) for i in range(12)]
-        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'guvenli'); self.assertGreaterEqual(min(a['p'] for a in k['ayak']), .79); self.assertEqual(k['kural'], 4)
+        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'guvenli'); self.assertGreaterEqual(min(a['p'] for a in k['ayak']), .79); self.assertEqual(k['kural'], 5)
         K, *_ = ver([mac(i, 3 + 11*i, [se('101902', .50, 1.9), se('1010', .45, 1.9)]) for i in range(8)]); self.assertIn('sistem1', [k['tur'] for k in K]); self.assertFalse([a for k in K for a in k['ayak'] if a['k'] in s.CS])      # sistem kuponuna cifte sans girmez
 
     def test_zayif_gunde_kupon_yok(self):
@@ -132,6 +135,10 @@ class T(unittest.TestCase):
             if len(n) == 1: raise RuntimeError('x')
             return 5, 'ok'
         self.assertEqual(s.dene(dr, 'a', f), 5); self.assertEqual((dr['a']['ok'], dr['a']['deneme']), (True, 2))
+
+    def test_karne_eski_kural_ayri(self):
+        K, *_ = ver(); e = copy.deepcopy(next(k for k in K if k['tur'] == 'dengeli')); e.update(id='eski', tur='guvenli'); S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; T_ = s.karne(K + [e], S)[1]['tur']      # eski kuralda gunluk uclu 3 macliydi
+        self.assertEqual((T_['guvenli']['verilen'], T_['guvenli-eski']['verilen'], T_['dengeli']['verilen']), (1, 1, 1)); self.assertNotIn('dengeli-eski', T_); self.assertEqual(sum(x['verilen'] for x in T_.values()), len(K) + 1)
 
     def test_karne_tekrar_saymaz(self):
         K, *_ = ver(); S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; E, r = s.karne(K, S); self.assertEqual(r['mac'], len({a['mac'] for k in K if k['tur'] != 'kiyas' for a in k['ayak']})); self.assertTrue(all(e['durum'] != 'acik' for e in E.values()))

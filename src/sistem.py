@@ -17,15 +17,15 @@ PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'K
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
 CS = {'101902': ('ÇŞ 1X', 0, 1), '101903': ('ÇŞ 12', 0, 2), '101904': ('ÇŞ X2', 1, 2)}      # cifte sans: ihtimali Pinnacle mac sonucundan toplanir
 ISABET = ('tek', 'guvenli', 'dengeli', 'kombo')               # en yuksek ihtimali secen turler; cifte sans yalniz bunlarda kullanilir
-KURAL = 4                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026)
+KURAL = 5                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026)
 EN_AZ_TUTAR = 100                                             # iddaa: kolon 1 TL, en dusuk kupon 100 TL
 UFUK_GUN = 4; HAREKET_SINIRI = -.02; TAZE_SAAT = 26; HEDEF_MAC = 200
 # tur: (ad, mac sayisi, sistem k, kural, risk)   kural: p araligi, iddaa orani araligi, ayni gun mu
 TUR = {
     'tek': dict(ad='Günün tek maçı', n=1, k=1, p=(.70, 1), o=(1.05, 99), gun=True, risk='düşük'),
-    'guvenli': dict(ad='Günlük üçlü', n=3, k=3, p=(.72, 1), o=(1.10, 99), gun=True, risk='orta'),
-    'dengeli': dict(ad='Günlük dörtlü', n=4, k=4, p=(.68, 1), o=(1.10, 99), gun=True, risk='yüksek'),
-    'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.10, 99), gun=False, risk='orta'),
+    'guvenli': dict(ad='Günlük ikili', n=2, k=2, p=(.72, 1), o=(1.10, 99), gun=True, risk='orta'),
+    'dengeli': dict(ad='Günlük üçlü', n=3, k=3, p=(.68, 1), o=(1.10, 99), gun=True, risk='orta'),
+    'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.10, 99), gun=False, risk='yüksek'),
     'yuksek': dict(ad='Yüksek oran', n=5, k=5, p=(.45, .65), o=(1.3, 99), gun=False, risk='yüksek'),
     'sistem1': dict(ad='Sistem 1', n=4, k=2, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
     'sistem2': dict(ad='Sistem 2', n=4, k=3, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
@@ -226,7 +226,7 @@ def degerlendir(k, S):
 
 def sonuc(K, S, an, butce, getir=None):
     """Biten kupon maclarinin 90 dakika skoru (iki devrenin toplami; uzatma sayilmaz). Istek basina 1 kota.
-    Yalniz sonucu hala acik kuponlarin maclari sorulur; yatmis kupona hak harcanmaz. Once isabet turleri (tek, uclu, dortlu, kombo), sonra eski gun; ayni gunde once ihtimali dusuk secim: kupon erken kapanir."""
+    Yalniz sonucu hala acik kuponlarin maclari sorulur; yatmis kupona hak harcanmaz. Once isabet turleri (tek, ikili, uclu, kombo), sonra eski gun; ayni gunde once ihtimali dusuk secim: kupon erken kapanir."""
     getir = getir or (lambda i: al('scores', taze=True, fixtureId=i)); say = 0; bekleyen = 0
     acik = [k for k in K if degerlendir(k, S)['durum'] == 'acik']; sira = {}
     for k in acik:
@@ -283,9 +283,10 @@ def son_kontrol(son, K, S, an, izin, getir=None):
 
 # ---------- 6) Karne
 def karne(K, S):
+    """Tur basina sanal sonuc. Mac sayisi bugunku kuraldan farkli olan eski kuponlar ayri satirda (tur-eski) durur."""
     E = {k['id']: degerlendir(k, S) for k in K}; T = {}; ayak = {}
     for k in K:
-        e = E[k['id']]; x = T.setdefault(k['tur'], dict(verilen=0, biten=0, kazanan=0, tutar=0, net=0, bek=0))
+        e = E[k['id']]; x = T.setdefault(k['tur'] + '-eski'*(len(k['ayak']) != TUR[k['tur']]['n']), dict(verilen=0, biten=0, kazanan=0, tutar=0, net=0, bek=0))
         x['verilen'] += 1
         if e['durum'] != 'acik': x['biten'] += 1; x['kazanan'] += e['durum'] == 'kazandi'; x['tutar'] += k['hesap']['tutar']; x['net'] = round(x['net'] + e['net'], 2); x['bek'] = round(x['bek'] + k['hesap']['bek']*k['hesap']['tutar'], 2)
         if k['tur'] != 'kiyas':
