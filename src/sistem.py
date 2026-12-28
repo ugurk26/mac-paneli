@@ -71,8 +71,8 @@ def veri(onbellek=False):
             if not p: continue
             o = {}
             for s, x in (('pinnacle', p), ('iddaa', m)):
-                b = x['bookmakerOdds'].get(s) or {}
-                if b.get('suspended') or b.get('bookmakerIsActive') is False: continue
+                b = (x.get('bookmakerOdds') or {}).get(s) or {}      # oransiz gelen mac atlanir
+                if not b or b.get('suspended') or b.get('bookmakerIsActive') is False: continue
                 o[s] = {pz: {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get(pz) or {}).get('outcomes', {}).items()
                              if k in S and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1} for pz, S in PAZAR.items()}
                 if s == 'iddaa': o[s]['101902'] = {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get('101902') or {}).get('outcomes', {}).items() if k in CS and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1}
@@ -270,7 +270,7 @@ def son_kontrol(son, K, S, an, izin, getir=None):
     A = []
     for g in G:
         for m in getir(g) or []:
-            b = (m['bookmakerOdds'].get('pinnacle') or {}); sec = []
+            b = ((m.get('bookmakerOdds') or {}).get('pinnacle') or {}); sec = []
             if b.get('suspended') or b.get('bookmakerIsActive') is False: continue
             for pz, S_ in PAZAR.items():
                 o = {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get(pz) or {}).get('outcomes', {}).items() if k in S_ and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1}
