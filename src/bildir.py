@@ -1,5 +1,6 @@
 """Telefona kisa bildirim (Telegram). TELEGRAM_TOKEN ve TELEGRAM_SOHBET yoksa sessizce atlar. Kullanim: bildir.py [--son]"""
 import json, os, sys, urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; DUSUS = -.02
 
@@ -11,7 +12,7 @@ def metin(V, son=False):
                     if (x := (V.get('son') or {}).get(f"{a['mac']}:{a['k']}")) and x['p'] - a['p'] < DUSUS and a['mac'] not in V['skor'] and a['t'] > V['uretildi'][:19]})
     if zayif: y += ['Zayıflayan seçimler:'] + ['- ' + z for _, z in zayif]
     if not son:
-        yeni = [k for k in acik if k['verildi'][:10] == V['uretildi'][:10]]
+        yeni = [k for k in acik if timedelta(0) <= datetime.fromisoformat(V['uretildi']) - datetime.fromisoformat(k['verildi']) < timedelta(minutes=30)]      # yalniz bu calismada verilenler; gun karsilastirmasi gece yarisinda onceki gunu de sayiyordu
         if yeni: y += [f'{len(yeni)} yeni sanal kupon hazır. ' + ('Değerli kupon var, panele bak.' if any(k['hesap']['bek'] >= 0 for k in yeni) else 'Hiçbirinin hesabı artıda değil; pas geçmek en doğrusu.')]
     return '\n'.join(y) or None
 

@@ -17,15 +17,15 @@ PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'K
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
 CS = {'101902': ('ÇŞ 1X', 0, 1), '101903': ('ÇŞ 12', 0, 2), '101904': ('ÇŞ X2', 1, 2)}      # cifte sans: ihtimali Pinnacle mac sonucundan toplanir
 ISABET = ('tek', 'guvenli', 'dengeli', 'kombo')               # en yuksek ihtimali secen turler; cifte sans yalniz bunlarda kullanilir
-KURAL = 5                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026)
+KURAL = 6                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026)
 EN_AZ_TUTAR = 100                                             # iddaa: kolon 1 TL, en dusuk kupon 100 TL
 UFUK_GUN = 4; HAREKET_SINIRI = -.02; TAZE_SAAT = 26; HEDEF_MAC = 200
 # tur: (ad, mac sayisi, sistem k, kural, risk)   kural: p araligi, iddaa orani araligi, ayni gun mu
 TUR = {
     'tek': dict(ad='Günün tek maçı', n=1, k=1, p=(.70, 1), o=(1.05, 99), gun=True, risk='düşük'),
-    'guvenli': dict(ad='Günlük ikili', n=2, k=2, p=(.72, 1), o=(1.10, 99), gun=True, risk='orta'),
-    'dengeli': dict(ad='Günlük üçlü', n=3, k=3, p=(.68, 1), o=(1.10, 99), gun=True, risk='orta'),
-    'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.10, 99), gun=False, risk='yüksek'),
+    'guvenli': dict(ad='Günlük ikili', n=2, k=2, p=(.72, 1), o=(1.05, 99), gun=True, risk='orta'),
+    'dengeli': dict(ad='Günlük üçlü', n=3, k=3, p=(.68, 1), o=(1.05, 99), gun=True, risk='orta'),
+    'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.05, 99), gun=False, risk='yüksek'),
     'yuksek': dict(ad='Yüksek oran', n=5, k=5, p=(.45, .65), o=(1.3, 99), gun=False, risk='yüksek'),
     'sistem1': dict(ad='Sistem 1', n=4, k=2, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
     'sistem2': dict(ad='Sistem 2', n=4, k=3, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),

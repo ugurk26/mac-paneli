@@ -30,6 +30,9 @@ class T(unittest.TestCase):
     def test_kural5_mac_sayisi(self):
         K, *_ = ver(); self.assertEqual({k['tur']: (len(k['ayak']), k['k']) for k in K if k['tur'] in s.ISABET}, dict(tek=(1, 1), guvenli=(2, 2), dengeli=(3, 3), kombo=(4, 4)))
 
+    def test_en_dusuk_oran(self):
+        f = lambda o: {k['tur'] for k in ver([mac(i, 3 + 8*i, [se('101902', .84, o)]) for i in range(2)] + [mac(5 + i, 3, [se('101902', .84, o)]) for i in range(3)])[0]}; self.assertLessEqual(set(s.ISABET), f(1.05)); self.assertFalse(set(s.ISABET) & f(1.04))
+
     def test_cesit(self):
         M = [mac(i, 3 + i/10, [se('101', .72, 1.20), se('104', .72, 1.19), se('108', .72, 1.22), se('1013', .72, 1.21)]) for i in range(9)]; K, *_ = ver(M)
         for k in K:
@@ -81,7 +84,7 @@ class T(unittest.TestCase):
 
     def test_en_yuksek_ihtimal(self):
         M = [mac(i, 3 + i/10, [se('101', .70, 1.30), se('101902', .82 - i/100, 1.10)] if i < 3 else [se('1010', .70, 1.30)] if i < 6 else [se('1013', .81, 1.10), se('104', .80, 1.11)]) for i in range(12)]
-        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'guvenli'); self.assertGreaterEqual(min(a['p'] for a in k['ayak']), .79); self.assertEqual(k['kural'], 5)
+        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'guvenli'); self.assertGreaterEqual(min(a['p'] for a in k['ayak']), .79); self.assertEqual(k['kural'], 6)
         K, *_ = ver([mac(i, 3 + 11*i, [se('101902', .50, 1.9), se('1010', .45, 1.9)]) for i in range(8)]); self.assertIn('sistem1', [k['tur'] for k in K]); self.assertFalse([a for k in K for a in k['ayak'] if a['k'] in s.CS])      # sistem kuponuna cifte sans girmez
 
     def test_zayif_gunde_kupon_yok(self):
@@ -126,7 +129,11 @@ class T(unittest.TestCase):
         Sn = {}; n, z, _ = s.son_kontrol(Sn, K, {}, AN, True, g); self.assertEqual(len(q), 1); self.assertEqual((n, z), (len(Sn), len(Sn))); self.assertGreater(n, 0); self.assertLess(next(iter(Sn.values()))['p'], .65)
         self.assertEqual(s.son_isle({}, K, {}, [dict(id='m0', sec=[dict(k='101', p=.6)])], AN - timedelta(hours=1)), (0, 0))      # kupon verilirken gorulen oran 'son kontrol' sayilmaz
         self.assertEqual(K, ilk); self.assertEqual(s.son_kontrol({}, K, {}, AN, False, g)[0], 0); self.assertEqual(s.son_kontrol({}, K, {}, AN + timedelta(hours=9), True, g)[0], 0); self.assertEqual(len(q), 1)
-        V = dict(uyari=[], son=Sn, skor={}, uretildi=AN.isoformat(), kupon=[dict(k, sonuc=dict(durum='acik')) for k in K]); self.assertIn('Zayıflayan', bildir.metin(V, True)); self.assertIn('pas geçmek', bildir.metin(V)); self.assertIsNone(bildir.metin(dict(V, son={}), True))
+        V = dict(uyari=[], son=Sn, skor={}, uretildi=AN.isoformat(), kupon=[dict(k, sonuc=dict(durum='acik')) for k in K]); self.assertIn('Zayıflayan', bildir.metin(V, True)); self.assertIn('pas geçmek', bildir.metin(dict(V, uretildi=K[0]['verildi']))); self.assertIsNone(bildir.metin(dict(V, son={}), True))
+
+    def test_bildirim_yalniz_yeni(self):
+        K, *_ = ver([mac(i, 3, [se('101', .75, 1.17)]) for i in range(3)]); e = dict(K[0], id='onceki', verildi=(AN - timedelta(hours=9)).isoformat()); V = lambda L, t: dict(uyari=[], son={}, skor={}, uretildi=t.isoformat(), kupon=[dict(k, sonuc=dict(durum='acik')) for k in L])
+        n = sum(k['tur'] != 'kiyas' for k in K); self.assertEqual(e['verildi'][:10], AN.isoformat()[:10]); self.assertIn(f'{n} yeni', bildir.metin(V([e] + K, AN + timedelta(minutes=1)))); self.assertIsNone(bildir.metin(V(K, AN + timedelta(hours=2))))      # ayni UTC gunundeki onceki kupon yeni sayilmaz
 
     def test_dene(self):
         n = []; dr = {}
