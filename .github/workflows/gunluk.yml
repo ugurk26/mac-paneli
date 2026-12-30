@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 15
     environment:
       name: github-pages
-      url: ${{ steps.yayin.outputs.page_url }}
+      url: ${{ steps.yayin.outputs.page_url || steps.yayin2.outputs.page_url }}
     env:
       ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
       PANEL_PAROLA: ${{ secrets.PANEL_PAROLA }}
@@ -79,6 +79,14 @@ jobs:
           path: panel
       - id: yayin
         if: steps.hazir.outputs.tamam
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Yayin olmadiysa bekle
+        if: steps.yayin.outcome == 'failure'
+        run: sleep 45
+      - id: yayin2
+        name: Yayini yeniden dene
+        if: steps.yayin.outcome == 'failure'
         uses: actions/deploy-pages@v5
       - name: Muhafiz uyarisi
         if: steps.sistem.outcome == 'failure'
