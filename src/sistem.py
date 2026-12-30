@@ -13,6 +13,7 @@ LIG = {52: 'Süper Lig', 7: 'Şampiyonlar Ligi', 17: 'İngiltere Premier Lig', 8
        35: 'Almanya Bundesliga', 23: 'İtalya Serie A', 34: 'Fransa Ligue 1', 37: 'Hollanda Eredivisie', 238: 'Portekiz Primeira Liga'}
 GRUP = ('52,34,238,7', '23,37,35,17,8')                       # tek istekte en cok 5 lig
 ORAN_ISTEK = 2*len(GRUP)                                      # gunluk oran istegi: grup basina iddaa + Pinnacle
+YEDEK = 10                                                    # bosa giden istekler icin ay sonuna kadar saklanan pay
 PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'KG var', '105': 'KG yok'}, '108': {'108': '1,5 üst', '109': '1,5 alt'},
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
 CS = {'101902': ('ÇŞ 1X', 0, 1), '101903': ('ÇŞ 12', 0, 2), '101904': ('ÇŞ X2', 1, 2)}      # cifte sans: ihtimali Pinnacle mac sonucundan toplanir
@@ -45,6 +46,12 @@ def yaz(f, v):
 
 def zaman(s): return datetime.fromisoformat(s[:19]).replace(tzinfo=UTC)
 def gun(s): return zaman(s).astimezone(TR).date().isoformat()
+BOZUK = (KeyError, TypeError, AttributeError, ValueError, IndexError)      # tek kaydin bicimi bozuk: yalniz o mac atlanir, digerleri devam eder
+
+
+def fiyat(b, pz, S):
+    """Bir sitenin bir bahis turundeki acik oranlari: {secim: oran}."""
+    return {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get(pz) or {}).get('outcomes', {}).items() if k in S and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1}
 
 
 # ---------- 1) Veri ajani
@@ -62,24 +69,31 @@ def veri(onbellek=False):
         k = str(m[f'participant{i}Id'])
         if k not in ad and m['tournamentId'] not in sorulan and not onbellek: sorulan.add(m['tournamentId']); ekle(al('fixtures', taze=True, tournamentId=m['tournamentId'], **{'from': (an - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')}))
         return ad.get(k)
-    out, an = [], datetime.now(UTC)
+    out, an = [], datetime.now(UTC); atlanan = 0
+
+    def mac(m, p):
+        o = {}
+        for s, x in (('pinnacle', p), ('iddaa', m)):
+            b = (x.get('bookmakerOdds') or {}).get(s) or {}      # oransiz gelen mac atlanir
+            if not b or b.get('suspended') or b.get('bookmakerIsActive') is False: continue
+            o[s] = {pz: fiyat(b, pz, S) for pz, S in PAZAR.items()}
+            if s == 'iddaa': o[s]['101902'] = fiyat(b, '101902', CS)
+        if len(o) < 2: return
+        zaman(m['startTime']); r = dict(id=m['fixtureId'], lig=m['tournamentId'], t=m['startTime'][:19], ev=isim(m, 1), dep=isim(m, 2), oran=o)
+        if not r['ev'] or not r['dep']: raise ValueError('takim adi yok')
+        return r
     for g in GRUP:
         q = lambda b: al('odds-by-tournaments', taze=not onbellek, tournamentIds=g, bookmaker=b) or []
-        I = q('iddaa'); P = {m['fixtureId']: m for m in q('pinnacle')} if I else {}      # iddaa bossa Pinnacle istegi harcanmaz
+        I = q('iddaa'); P = {m.get('fixtureId'): m for m in q('pinnacle')} if I else {}      # iddaa bossa Pinnacle istegi harcanmaz
         for m in I:
-            p = P.get(m['fixtureId'])
+            p = P.get(m.get('fixtureId'))
             if not p: continue
-            o = {}
-            for s, x in (('pinnacle', p), ('iddaa', m)):
-                b = (x.get('bookmakerOdds') or {}).get(s) or {}      # oransiz gelen mac atlanir
-                if not b or b.get('suspended') or b.get('bookmakerIsActive') is False: continue
-                o[s] = {pz: {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get(pz) or {}).get('outcomes', {}).items()
-                             if k in S and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1} for pz, S in PAZAR.items()}
-                if s == 'iddaa': o[s]['101902'] = {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get('101902') or {}).get('outcomes', {}).items() if k in CS and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1}
-            if len(o) == 2: out.append(dict(id=m['fixtureId'], lig=m['tournamentId'], t=m['startTime'][:19], ev=isim(m, 1), dep=isim(m, 2), oran=o))
+            try: r = mac(m, p)
+            except BOZUK: atlanan += 1; continue
+            if r: out.append(r)
     if len(ad) != n0: yaz(D/'takimlar.json', ad)
     if onbellek: an = datetime.fromtimestamp(min((f.stat().st_mtime for f in C.glob('odds-by-tournaments_*')), default=0), UTC)
-    return dict(alindi=an.isoformat(timespec='seconds'), maclar=out)
+    return dict(alindi=an.isoformat(timespec='seconds'), maclar=out, atlanan=atlanan)
 
 
 # ---------- 2) Analiz ajani
@@ -115,6 +129,7 @@ def saglam(v, A):
     s = []; M = v['maclar']
     if not M: return ['Yaklaşan maç verisi gelmedi']
     if len({m['id'] for m in M}) != len(M): s.append('Aynı maç iki kez geldi')
+    if (n := v.get('atlanan', 0)) > max(1, .3*(len(M) + n)): s.append(f'{n} maçın kaydı okunamadı, veri biçimi değişmiş olabilir')
     if any(not m['ev'] or not m['dep'] for m in M): s.append('Takım adı eksik maç var')
     pay = lambda site: [sum(1/x for x in m['oran'][site]['101'].values()) - 1 for m in M if len(m['oran'][site].get('101', {})) == 3]
     a, b = pay('pinnacle'), pay('iddaa')
@@ -224,9 +239,11 @@ def degerlendir(k, S):
     return dict(ayak=r, durum='kazandi' if d > h['tutar'] else 'kismi', odeme=d, net=round(d - h['tutar'], 2))
 
 
-def sonuc(K, S, an, butce, getir=None):
+def sonuc(K, S, an, butce, getir=None, sorun=None):
     """Biten kupon maclarinin 90 dakika skoru (iki devrenin toplami; uzatma sayilmaz). Istek basina 1 kota.
-    Yalniz sonucu hala acik kuponlarin maclari sorulur; yatmis kupona hak harcanmaz. Once isabet turleri (tek, ikili, uclu, kombo), sonra eski gun; ayni gunde once ihtimali dusuk secim: kupon erken kapanir."""
+    Yalniz sonucu hala acik kuponlarin maclari sorulur; yatmis kupona hak harcanmaz. Once isabet turleri (tek, ikili, uclu, kombo), sonra eski gun; ayni gunde once ihtimali dusuk secim: kupon erken kapanir.
+    Skoru okunamayan ya da celiskili mac tahminle kapatilmaz: bekler, sorun listesine yazilir, digerleri devam eder."""
+    sorun = [] if sorun is None else sorun; ag = 0
     getir = getir or (lambda i: al('scores', taze=True, fixtureId=i)); say = 0; bekleyen = 0
     acik = [k for k in K if degerlendir(k, S)['durum'] == 'acik']; sira = {}
     for k in acik:
@@ -235,20 +252,26 @@ def sonuc(K, S, an, butce, getir=None):
     for i, (*_, t) in sorted(sira.items(), key=lambda x: (x[1], x[0])):
         if an < zaman(t) + timedelta(hours=3) or not any(i == a['mac'] for k in acik for a in k['ayak'] if degerlendir(k, S)['durum'] == 'acik'): continue
         if say >= butce: bekleyen += 1; continue
-        say += 1; p = ((getir(i) or {}).get('scores') or {}).get('periods') or {}
-        if 'p1' in p and 'p2' in p:
-            s = [p['p1'][f'participant{x}Score'] + p['p2'][f'participant{x}Score'] for x in '12']; f = p.get('fulltime')
-            if f and s != [f['participant1Score'], f['participant2Score']]: raise ValueError(f'{i}: devre toplamı ile maç sonu skoru uyuşmuyor')
-            S[i] = s
-        elif an > zaman(t) + timedelta(days=3): S[i] = 'iptal'
-        else: bekleyen += 1
+        say += 1
+        try:
+            p = ((getir(i) or {}).get('scores') or {}).get('periods') or {}
+            if 'p1' in p and 'p2' in p:
+                s = [int(p['p1'][f'participant{x}Score'] + p['p2'][f'participant{x}Score']) for x in '12']; f = p.get('fulltime')
+                if f and s != [f['participant1Score'], f['participant2Score']]: raise ValueError('devre toplamı ile maç sonu skoru uyuşmuyor')
+                S[i] = s
+            elif an > zaman(t) + timedelta(days=3): S[i] = 'iptal'; sorun.append((i, 'skoru 3 gündür gelmedi, iptal sayıldı'))
+            else: bekleyen += 1
+        except BOZUK: bekleyen += 1; sorun.append((i, 'skoru okunamadı ya da çelişkili, bekletiliyor'))
+        except RuntimeError:                                             # istek hatasi: bir kez gecilir, tekrarlarsa sorun genel demektir
+            ag += 1; bekleyen += 1; sorun.append((i, 'skoru sorulamadı, sonra yeniden denenecek'))
+            if ag > 1: raise
     return say, bekleyen
 
 
 # ---------- 5) Son kontrol ajani
 def butce(kalan, an):
     """Kalan istek hakkini ay sonuna yayar: (bugun sorulabilecek skor sayisi, son kontrole izin var mi). Gunde ORAN_ISTEK oranlara ayrilir."""
-    g = calendar.monthrange(an.year, an.month)[1] - an.day + 1; bos = kalan - ORAN_ISTEK*g
+    g = calendar.monthrange(an.year, an.month)[1] - an.day + 1; bos = kalan - ORAN_ISTEK*g - min(YEDEK, 2*(g - 1))      # yedek son gunlerde azalir, son gun kullanilir
     return max(0, min(12, bos, ceil(1.5*bos/g))), bos >= g      # skorlar oranlarin payini yiyemez
 
 
@@ -270,14 +293,16 @@ def son_kontrol(son, K, S, an, izin, getir=None):
     A = []
     for g in G:
         for m in getir(g) or []:
-            b = ((m.get('bookmakerOdds') or {}).get('pinnacle') or {}); sec = []
+            sec = []
+            try: b = ((m.get('bookmakerOdds') or {}).get('pinnacle') or {}); i = m['fixtureId']; O = {pz: fiyat(b, pz, S_) for pz, S_ in PAZAR.items()}
+            except BOZUK: continue
             if b.get('suspended') or b.get('bookmakerIsActive') is False: continue
             for pz, S_ in PAZAR.items():
-                o = {k: y['players']['0']['price'] for k, y in (b.get('markets', {}).get(pz) or {}).get('outcomes', {}).items() if k in S_ and y['players'].get('0', {}).get('active') and (y['players']['0'].get('price') or 0) > 1}
+                o = O[pz]
                 if set(o) == set(S_) and 1 < sum(1/x for x in o.values()) < 1.15:
                     P = kuvvet(np.array([[o[k] for k in S_]], float))[0]; sec += [dict(k=k, p=round(float(q), 4)) for k, q in zip(S_, P)]
                     if pz == '101': sec += [dict(k=k, p=round(float(P[a] + P[b]), 4)) for k, (_, a, b) in CS.items()]
-            A.append(dict(id=m['fixtureId'], sec=sec))
+            A.append(dict(id=i, sec=sec))
     n, z = son_isle(son, K, S, A, an); return n, z, f'{n} seçim kontrol edildi, {z} zayıfladı'
 
 
@@ -334,7 +359,9 @@ def main(onbellek=False, son=False):
     K, S, H = oku('kuponlar.json', []), oku('sonuclar.json', {}), oku('hareket.json', {}); kt = dene(dr, 'Kota', lambda: ((k := kota()), f'{k[0]}/{k[1]} istek kullanıldı'))
     kalan = kt[1] - kt[0] if kt else 0; bekleyen = 0; skor_b, son_izin = butce(kalan, an); Sn = oku('son.json', {})
 
-    def f_sonuc(): n, b = sonuc(K, S, an, 0 if son else skor_b); return b, f'{n} maç sorgulandı, {b} bekliyor'
+    sorun = []
+
+    def f_sonuc(): sorun.clear(); n, b = sonuc(K, S, an, 0 if son else skor_b, sorun=sorun); return b, f'{n} maç sorgulandı, {b} bekliyor'
     bekleyen = dene(dr, 'Sonuç', f_sonuc) or 0; yaz(D/'sonuclar.json', S)
 
     def f_veri():
@@ -346,7 +373,7 @@ def main(onbellek=False, son=False):
     elif v: pass
     else: v = oku('anlik.json', None)
     A = dene(dr, 'Analiz', lambda: ((a := analiz(v, H)), f"{sum(len(m['sec']) for m in a)} seçenek incelendi")) if v else None
-    mac_yok = A is not None and not v['maclar']; kapi = [] if A is None or mac_yok else saglam(v, A)      # lig arasi ariza degildir
+    mac_yok = A is not None and not v['maclar'] and v.get('atlanan', 0) < 2; kapi = [] if A is None or mac_yok else saglam(v, A)      # lig arasi ariza degildir
     if A is not None and not dr['Veri']['ok']: kapi.append('yeni oran alınamadı')
     if not kilit_tamam(K): kapi.append('kupon kayıtları bozulmuş')
     bos = {}
@@ -367,6 +394,8 @@ def main(onbellek=False, son=False):
     dene(dr, 'Son kontrol', f_son); aktif = {f"{a['mac']}:{a['k']}" for k in K[-250:] for a in k['ayak']}; Sn = {x: y for x, y in Sn.items() if x in aktif}; yaz(D/'son.json', Sn)
     E, Kr = dene(dr, 'Karne', lambda: ((x := karne(K, S)), f"{x[1]['mac']} sonuçlanan maç")) or ({}, dict(tur={}, kal=[], mac=0, hedef=HEDEF_MAC))
     kt = dene(dr, 'Kota', lambda: ((k := kota()), f'{k[0]}/{k[1]} istek kullanıldı')) or kt; u = muhafiz(dr, v, K, S, kt, datetime.now(UTC), bekleyen, kapi)
+    adi = {a['mac']: f"{a['ev']} - {a['dep']}" for k in K for a in k['ayak']}; u += [dict(d='sari', m=f'{adi[i]} maçının {x}') for i, x in sorun]
+    if v and v.get('atlanan'): u.append(dict(d='sari', m=f"{v['atlanan']} maçın kaydı okunamadı, atlandı"))
     if mac_yok: u.append(dict(d='sari', m='iddaa yaklaşan maç göstermiyor; lig arası olabilir'))
     yaz(R/'panel/veri.js', 'window.VERI=' + json.dumps(dict(uretildi=datetime.now(UTC).isoformat(timespec='seconds'), calisma='son' if son else 'tam', alindi=v and v['alindi'], tazeSaat=TAZE_SAAT, lig=LIG, tur={t: {x: T[x] for x in ('ad', 'n', 'k', 'risk', 'gun')} for t, T in TUR.items()},
         maclar=A or [], kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, bos=bos, son=Sn, karne=Kr, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')

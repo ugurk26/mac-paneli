@@ -70,6 +70,28 @@ class T(unittest.TestCase):
         self.assertEqual(s.sonuc(K, {}, AN, 1, g)[0], 1)
         q.clear(); t = '2026-12-25T05:00:00'; K = [dict(k=2, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t=t, k='103', p=p_, o=1.2) for m, p_ in (('z', .9), ('a', .6))])]; self.assertEqual(s.sonuc(K, {}, AN, 9, g)[0], 1); self.assertEqual(q, ['a'])      # once zayif secim; kupon yatti, 'z' icin hak harcanmaz
 
+    def test_bozuk_skor_digerlerini_durdurmaz(self):
+        p = lambda a, b: dict(participant1Score=a, participant2Score=b); K = [dict(k=1, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t='2026-12-20T09:00:00', k='101', p=p_, o=1.2)]) for m, p_ in (('celiski', .5), ('eksik', .6), ('hata', .7), ('iyi', .8))]
+        def g(i):
+            if i == 'hata': raise RuntimeError('OddsPapi 400')
+            return dict(scores=dict(periods=dict(p1=p(1, 0) if i != 'eksik' else {}, p2=p(0, 0), fulltime=p(2, 0) if i == 'celiski' else p(1, 0))))
+        S = {}; L = []; self.assertEqual(s.sonuc(K, S, AN, 9, g, L), (4, 3)); self.assertEqual(S, dict(iyi=[1, 0])); self.assertEqual([x[0] for x in L], ['celiski', 'eksik', 'hata'])
+        with self.assertRaises(RuntimeError): s.sonuc(K, {}, AN, 9, lambda i: g('hata'))      # her istek basarisizsa sorun geneldir
+
+    def test_bozuk_mac_atlanir(self):
+        import json, tempfile
+        from pathlib import Path
+        from unittest import mock
+        O = lambda S, L: dict(outcomes={k: {'players': {'0': dict(price=x, active=True)}} for k, x in zip(S, L)}); b = lambda *x: dict(markets={'101': O(('101', '102', '103'), x)})
+        def ver_(n, boz):
+            I = [dict(fixtureId=f'm{i}', tournamentId=52, startTime='2026-12-26T12:00:00.000Z', participant1Id=2*i, participant2Id=2*i + 1, bookmakerOdds=dict(iddaa=b(1.32, 4., 5.4))) for i in range(5)]; P = [dict(m, bookmakerOdds=dict(pinnacle=b(1.5, 4.4, 6.8))) for m in I]
+            for m in I[:n]: boz(m)
+            with tempfile.TemporaryDirectory() as t, mock.patch.object(s, 'D', Path(t)), mock.patch.object(s, 'al', lambda uc, **q: [] if uc != 'odds-by-tournaments' or q['tournamentIds'] != s.GRUP[0] else I if q['bookmaker'] == 'iddaa' else P):
+                (Path(t)/'takimlar.json').write_text(json.dumps({str(i): f'T{i}' for i in range(10)}), encoding='utf-8'); return s.veri()
+        for boz in (lambda m: m.pop('startTime'), lambda m: m.update(startTime='x'), lambda m: m.pop('participant1Id'), lambda m: m.update(participant1Id=99), lambda m: m['bookmakerOdds']['iddaa'].update(markets=None), lambda m: m['bookmakerOdds']['iddaa']['markets']['101']['outcomes']['101'].pop('players')):
+            v = ver_(1, boz); self.assertEqual((len(v['maclar']), v['atlanan']), (4, 1)); self.assertEqual(s.saglam(v, s.analiz(v, {})), [])
+        v = ver_(3, lambda m: m.pop('startTime')); self.assertIn('okunamadı', ' '.join(s.saglam(v, s.analiz(v, {})))); self.assertEqual(ver_(0, None)['atlanan'], 0)      # cogu bozuksa kupon verilmez
+
     def test_kapi_ve_muhafiz(self):
         o = lambda a, b: dict(pinnacle={'101': dict(zip(('101', '102', '103'), a))}, iddaa={'101': dict(zip(('101', '102', '103'), b))}); m = dict(id='x', lig=17, t='2026-12-26T12:00:00', ev='A', dep='B')
         v = dict(alindi=AN.isoformat(), maclar=[dict(m, oran=o((1.5, 4.4, 6.8), (1.32, 4.0, 5.4)))]); A = s.analiz(v, {}); self.assertEqual(s.saglam(v, A), []); self.assertAlmostEqual(sum(x['p'] for x in A[0]['sec']), 1, 3)
@@ -117,7 +139,7 @@ class T(unittest.TestCase):
             self.assertNotIn('GIZLI', str(h.exception))
 
     def test_butce(self):
-        self.assertEqual(s.butce(225, AN), (12, True)); self.assertEqual(s.butce(31, AN), (1, False)); self.assertEqual(s.butce(8, AN), (0, False))
+        self.assertEqual(s.butce(225, AN), (12, True)); self.assertEqual(s.butce(41, AN), (1, False)); self.assertEqual(s.butce(38, AN), (0, False)); self.assertEqual(s.butce(8, AN), (0, False))
         self.assertEqual(s.butce(8, datetime(2026, 12, 31, 6, tzinfo=timezone.utc)), (4, True))      # ayin son gunu: oran istekleri ayrilir
         kalan = 250                                                                       # en yogun ay: her gun oranlar + izin verilen tum skorlar + 2 son kontrol; hak ay sonuna yetmeli
         for g in range(1, 32):
