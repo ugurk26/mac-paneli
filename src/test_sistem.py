@@ -78,6 +78,58 @@ class T(unittest.TestCase):
         S = {}; L = []; self.assertEqual(s.sonuc(K, S, AN, 9, g, L), (4, 3)); self.assertEqual(S, dict(iyi=[1, 0])); self.assertEqual([x[0] for x in L], ['celiski', 'eksik', 'hata'])
         with self.assertRaises(RuntimeError): s.sonuc(K, {}, AN, 9, lambda i: g('hata'))      # her istek basarisizsa sorun geneldir
 
+    def test_espn_skor(self):
+        """ESPN'den yalniz emin olunan, 90 dakikada bitmis mac yazilir; digerleri yedek kaynaga kalir."""
+        o = lambda i, ev, dep, t='2026-12-25T05:00:00', lig=17: dict(mac=i, lig=lig, t=t, ev=ev, dep=dep, k='101', p=.7, o=1.2); k = lambda *A: [dict(k=1, tur='tek', hesap=dict(tutar=100, misli=100), ayak=[a]) for a in A]
+        e = lambda ev, dep, h, a, d='STATUS_FULL_TIME', b=True, t='2026-12-25T05:00Z': dict(id=ev, date=t, status=dict(type=dict(name=d, completed=b)), competitions=[dict(competitors=[dict(homeAway='home', team=dict(displayName=ev), score=h), dict(homeAway='away', team=dict(displayName=dep), score=a)])])
+        L = [e('Santa Clara', 'Estrela', '2', '1'), e('Hull City', 'Leeds United', '0', '5'), e('Fulham', 'Arsenal', '1', '1', 'STATUS_SECOND_HALF', False), e('Real Madrid', 'Ajax', '3', '2', 'STATUS_FINAL_AET'), e('Everton', 'Chelsea', None, '1'), dict(bozuk=1)]; q = []
+        K = k(o('a', 'Santa Clara Azores', 'Estrela Amadora'), o('b', 'Hull City', 'Leeds United'), o('c', 'Fulham FC', 'Arsenal FC'), o('d', 'Real Madrid', 'AFC Ajax'), o('e', 'Everton FC', 'Chelsea FC'), o('f', 'Porto', 'Nacional'), o('g', 'Lyon', 'Nice', '2026-12-25T08:30:00'), o('h', 'Lyon', 'Nice', '2026-12-01T08:30:00'))
+        S = dict(b=[9, 9]); n, suren, h = s.skor.isle(K, S, AN - timedelta(hours=1), lambda *z: q.append(z) or L, 0); self.assertEqual((n, S, suren, h), (1, dict(a=[2, 1], b=[9, 9]), {'c'}, None)); self.assertEqual(q, [('eng.1', '202612')])      # yazilmis skor degismez; yeni ve cok eski mac sorulmaz
+        def kapali(*z): raise OSError('x')
+        S = {}; n, suren, h = s.skor.isle(K, S, AN, kapali, 0); self.assertEqual((n, S, suren), (0, {}, set())); self.assertIn('yedek', h)
+        def ret(kod):
+            def g(lig, ay):
+                q.append((lig, ay))
+                if lig == 'eng.1': raise s.skor.urllib.error.HTTPError('', kod, '', None, None)
+                return L
+            return g
+        K2 = k(o('a', 'Santa Clara Azores', 'Estrela Amadora'), o('b', 'Hull City', 'Leeds United', '2026-12-01T03:00:00', 52)); an2 = datetime(2026, 12, 5, tzinfo=timezone.utc); K2[0]['ayak'][0]['t'] = '2026-12-01T05:00:00'
+        for kod, n_ in ((404, 3), (403, 1)): q.clear(); self.assertIn(str(kod), s.skor.isle(K2, {}, an2, ret(kod), 0)[2]); self.assertEqual(len(q), n_)      # 404 yalniz o ligi atlar, 403'te kaynaga yuklenilmez; ay basinda onceki aya da bakilir
+        q.clear(); s.sonuc(k(o('c', 'x', 'y'), o('d', 'x', 'y')), {}, AN, 9, lambda i: q.append(i), suren={'c'}); self.assertEqual(q, ['d'])      # suren maca hak harcanmaz
+
+    def test_espn_eslesme(self):
+        m = lambda ev, dep, dk=0: dict(ev=[ev], dep=[dep], t=AN + timedelta(minutes=dk)); f = lambda ev, dep, L: s.skor.bul(dict(t=AN.isoformat()[:19], ev=ev, dep=dep), L); A = m('Paris FC', 'Lyon'); B = m('Paris Saint-Germain', 'Nice')
+        self.assertIs(f('Paris FC', 'Olympique Lyon', [A, B]), A); self.assertIs(f('Paris Saint Germain', 'OGC Nice', [A, B]), B); self.assertIsNone(f('Lyon', 'Paris FC', [A, B]))      # ev ve deplasman ters: eslesmez
+        self.assertIsNone(f('Paris FC', 'Lyon', [m('Paris FC', 'Lyon', 60*20)])); self.assertIsNotNone(f('Paris FC', 'Lyon', [m('Paris FC', 'Lyon', 60)])); self.assertIsNone(f('Paris FC', 'Lyon', [A, dict(A)]))      # belirsizse eslesmez
+        for a, b in (('Inter Milano', 'Internazionale'), ('Nacional da Madeira', 'C.D. Nacional'), ('Amed Sportif Faaliyetler', 'Amed SFK'), ('FC Copenhagen', 'F.C. København'), ('Erzurumspor FK', 'Erzurum BB')): self.assertGreaterEqual(s.skor.benzer(a, [b]), .85)
+
+    def test_ayni_gun_iki_kez_sorulmaz(self):
+        K = [dict(k=1, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t='2026-12-25T05:00:00', k='101', p=.5, o=1.2)]) for m in 'ab']; q = []; L = ['a']
+        self.assertEqual(s.sonuc(K, {}, AN, 9, lambda i: q.append(i), sorulan=L), (1, 2)); self.assertEqual((q, L), (['b'], ['a', 'b']))
+        def hata(i): raise RuntimeError('x')
+        L = []; self.assertEqual(s.sonuc(K[:1], {}, AN, 9, hata, sorulan=L), (1, 1)); self.assertEqual(L, [])      # yanit gelmediyse ayni gun yeniden denenir
+
+    def test_son_calisma_skor_sorar(self):
+        """Gunun ilk calismasi mac bitmeden olduysa sonuc ayni gun, --son calismasinda islenir; gunluk skor siniri asilmaz."""
+        import contextlib, io, json, tempfile
+        from pathlib import Path
+        from unittest import mock
+        p = lambda a, b: dict(participant1Score=a, participant2Score=b); q = []; saat = [None]
+        class Saat(datetime):
+            @classmethod
+            def now(cls, tz=None): return saat[0]
+        def al(uc, **z):
+            if uc == 'scores': q.append(z['fixtureId']); return None if z['fixtureId'] == 'm0' else dict(scores=dict(periods=dict(p1=p(1, 0), p2=p(1, 0), fulltime=p(2, 0))))
+            return []
+        g0 = datetime(2026, 12, 25, 22, 22, tzinfo=timezone.utc); K = []      # Turkiye'de 26 Aralik 01.22
+        for i in range(20): k = dict(id=f'k{i}', tur='tek', kural=6, gun='2026-12-25', verildi='2026-12-25T01:00:00+00:00', k=1, guven='B', ayak=[dict(mac=f'm{i}', lig=17, t='2026-12-25T19:30:00', ev='A', dep='B', k='101', ad='MS 1', p=.7 + i/100, o=1.2, h=None)], hesap=s.hesap([.7], [1.2], 1), onceki=K[-1]['kilit'] if K else ''); k['kilit'] = s.ozet(k); K.append(k)
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(s, 'R', Path(t)), mock.patch.object(s, 'D', Path(t)/'d'), mock.patch.object(s, 'al', al), mock.patch.object(s.skor, 'al', mock.Mock(side_effect=OSError())), mock.patch.object(s, 'kota', lambda: (79 + len(q), 250)), mock.patch.object(s, 'datetime', Saat):      # ESPN kapali: yedek kaynak eskisi gibi calisir
+            s.yaz(s.D/'kuponlar.json', K); S = lambda: s.oku('sonuclar.json', {})
+            saat[0] = g0; self.assertEqual(s.main(son=True), 0); self.assertEqual((q, S()), ([], {}))                       # tam calisma, mac daha bitmedi
+            saat[0] = g0 + timedelta(hours=8); self.assertEqual(s.main(son=True), 0); self.assertEqual((len(q), len(S())), (12, 11))      # ayni gun islendi; 'm0' skoru henuz yok
+            saat[0] = g0 + timedelta(hours=12); self.assertEqual(s.main(son=True), 0); self.assertEqual(len(q), 12)         # gunluk 12 siniri dolu, 'm0' yeniden sorulmaz
+            saat[0] = g0 + timedelta(hours=24); self.assertEqual(s.main(son=True), 0); self.assertEqual((len(S()), q.count('m0')), (19, 2)); self.assertEqual(s.oku('kuponlar.json', []), K)
+
     def test_bozuk_mac_atlanir(self):
         import json, tempfile
         from pathlib import Path
