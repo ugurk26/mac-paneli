@@ -374,6 +374,43 @@ class T(unittest.TestCase):
         K, *_ = ver([mac(i, 3, [se('101', .75, 1.17)]) for i in range(3)]); e = dict(K[0], id='onceki', verildi=(AN - timedelta(hours=9)).isoformat()); V = lambda L, t: dict(uyari=[], son={}, skor={}, uretildi=t.isoformat(), kupon=[dict(k, sonuc=dict(durum='acik')) for k in L])
         n = sum(k['tur'] != 'kiyas' for k in K); self.assertEqual(e['verildi'][:10], AN.isoformat()[:10]); self.assertIn(f'{n} yeni', bildir.metin(V([e] + K, AN + timedelta(minutes=1)))); self.assertIsNone(bildir.metin(V(K, AN + timedelta(hours=2))))      # ayni UTC gunundeki onceki kupon yeni sayilmaz
 
+    def test_bildirim_sonuc(self):
+        """Biten kuponlar bir kez, tutarlariyla yazilir; kiyas kuponu ve bu calismada bitmeyenler yazilmaz."""
+        import contextlib, io, json, tempfile
+        from pathlib import Path
+        from unittest import mock
+        class Saat(datetime):
+            @classmethod
+            def now(cls, tz=None): return datetime(2026, 12, 26, 6, tzinfo=timezone.utc)
+        a = lambda m, k, ad, o: dict(mac=m, lig=17, t='2026-12-25T19:30:00', ev='Ev' + m, dep='Dep' + m, k=k, ad=ad, p=.7, o=o, h=None); K = []
+        for i, (tur, ayak, kk) in enumerate([('tek', [a('1', '101', 'MS 1', 1.2)], 1), ('guvenli', [a('1', '101', 'MS 1', 1.2), a('2', '101', 'MS 1', 1.3)], 2), ('kiyas', [a('1', '101', 'MS 1', 1.2), a('2', '101', 'MS 1', 1.3)], 2), ('tek', [a('9', '101', 'MS 1', 1.2)], 1)]):
+            k = dict(id=f'k{i}', tur=tur, kural=6, gun='2026-12-25', verildi='2026-12-25T01:00:00+00:00', k=kk, guven='B', ayak=ayak, hesap=s.hesap([.7]*len(ayak), [x['o'] for x in ayak], kk), onceki=K[-1]['kilit'] if K else ''); k['kilit'] = s.ozet(k); K.append(k)
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(s, 'R', Path(t)), mock.patch.object(s, 'D', Path(t)/'d'), mock.patch.object(s, 'al', lambda uc, **z: []), mock.patch.object(s.skor, 'al', mock.Mock(side_effect=OSError())), mock.patch.object(s, 'kota', lambda: (10, 250)), mock.patch.object(s, 'datetime', Saat):
+            def git(S): s.yaz(s.D/'sonuclar.json', S); s.main(); return json.loads((Path(t)/'panel/veri.js').read_text(encoding='utf-8')[12:-1])
+            s.yaz(s.D/'kuponlar.json', K); s.yaz(s.D/'sonuclar.json', {})
+            with mock.patch.object(s.skor, 'isle', lambda K_, S, an, al: (S.update({'1': [2, 0], '2': [1, 1]}) or (2, set(), None)) if K_ and K_[0].get('id') == 'k0' else (0, set(), None)): s.main(); V = json.loads((Path(t)/'panel/veri.js').read_text(encoding='utf-8')[12:-1])
+            self.assertEqual(V['biten'], ['k0', 'k1', 'k2']); m = bildir.metin(V, True).split('\n')
+            self.assertEqual(m[-3:], ['2 sanal kupon sonuçlandı, toplam -80 TL:', '✅ Günün tek maçı (25.12): tuttu, +20 TL', '❌ Günlük ikili (25.12): yattı, -100 TL. Yatan: Ev2 - Dep2 (MS 1, skor 1-1)'])
+            V = git({'1': [2, 0], '2': [1, 1]}); self.assertEqual((V['biten'], bildir.sonuclar(V)), ([], []))      # ayni sonuc ikinci kez yazilmaz
+            cok = dict(V, biten=[f'x{i}' for i in range(40)], kupon=[dict(V['kupon'][1], id=f'x{i}') for i in range(40)]); self.assertLess(len(bildir.metin(cok, True)), 4000)      # Telegram siniri 4096 harf
+            self.assertIn('ve 28 kupon daha', bildir.metin(cok, True)); self.assertEqual(bildir.sonuclar({k: x for k, x in V.items() if k != 'biten'}), [])
+
+    def test_yedek(self):
+        """Gunde bir yedek, son 14 kalir; bozuk, yanlis parolali ya da kupon kaybetmis kayit yedeklenmez ve eskileri silmez."""
+        import json, tempfile, sifre, yedek
+        from pathlib import Path
+        from unittest import mock
+        K, *_ = ver(); p = 'deneme-parolasi-uzun'; kapali = lambda K_, q=p: sifre.sifrele(json.dumps({'kuponlar.json': json.dumps(K_), 'sonuclar.json': '{}'}), q)
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(sifre, 'TUR', 1000):
+            y = Path(t)/'yedek'; ad = lambda: [f.name for f in yedek.liste(y)]; m = kapali(K[:2])
+            for i in range(20): yedek.ekle(m if i < 19 else kapali(K), y, p, AN + timedelta(days=i))
+            self.assertEqual(len(ad()), 14); son = ad(); self.assertEqual(son[-1], f'kayit-{s.gun((AN + timedelta(days=19)).isoformat())}.enc'); self.assertIn('zaten', yedek.ekle('bozuk', y, p, AN + timedelta(days=19)))
+            zincir = copy.deepcopy(K); zincir[0]['ayak'][0]['o'] = 9.9
+            for kotu in ('bozuk', kapali(K, 'baska-bir-parola-uzun'), kapali(zincir), kapali(K[:1]), sifre.sifrele('{}', p)):
+                with self.assertRaises(RuntimeError): yedek.ekle(kotu, y, p, AN + timedelta(days=20))
+            self.assertEqual(ad(), son); (y/'baska.txt').write_text('x'); yedek.ekle(kapali(K), y, p, AN + timedelta(days=21)); self.assertTrue((y/'baska.txt').exists()); self.assertEqual(len(ad()), 14)
+            sifre.ac(p, Path(t)) if (Path(t)/'kayit.enc').write_text((y/ad()[-1]).read_text()) else None; self.assertEqual(json.loads((Path(t)/'data/sistem/kuponlar.json').read_text(encoding='utf-8')), K)      # yedekten geri donus
+
     def test_dene(self):
         n = []; dr = {}
         def f():

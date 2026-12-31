@@ -372,7 +372,7 @@ def main(onbellek=False, son=False):
     sorulan = list(e.get('sorulan', [])) if son or yeniden else []; n0 = len(sorulan)      # bugun skoru sorulan maclar: gunluk skor siniri butun calismalarin toplamina uygulanir
     kalan = kt[1] - kt[0] if kt else 0; bekleyen = 0; skor_b = butce(kalan + n0, an)[0] if kt else 0; son_izin = butce(kalan, an)[1]; Sn = oku('son.json', {})
 
-    sorun = []
+    sorun = []; acikti = {k['id'] for k in K if degerlendir(k, S)['durum'] == 'acik'}      # bu calismada sonuclanan kuponlar telefona bildirilir
 
     alinan = {}; red = []                                                # bu calismada ESPN'den alinan aylar: ayni istek ikinci kez atilmaz; kaynak reddederse bir daha sorulmaz
 
@@ -474,9 +474,10 @@ def main(onbellek=False, son=False):
     if acik_skor[1]: u.append(dict(d='sari', m=acik_skor[1]))
     if v and v.get('atlanan'): u.append(dict(d='sari', m=f"{v['atlanan']} maçın kaydı okunamadı, atlandı"))
     u += [dict(d='sari', m=f"Karar günü: {TUR[t]['ad']} {x['n']} sonuçta zararda. Sürdürüp sürdürmemek senin kararın") for t, x in Kr['karar'].items() if x['durum'] == 'zarar']
+    if (Y := sorted((R/'yedek').glob('kayit-*.enc'))) and Y[-1].name[6:16] < gun((an - timedelta(days=2)).isoformat()): u.append(dict(d='sari', m=f'Günlük yedek alınamıyor, son yedek {Y[-1].name[14:16]}.{Y[-1].name[11:13]}'))
     if mac_yok: u.append(dict(d='sari', m='iddaa yaklaşan maç göstermiyor; lig arası olabilir'))
     yaz(R/'panel/veri.js', 'window.VERI=' + json.dumps(dict(uretildi=datetime.now(UTC).isoformat(timespec='seconds'), calisma='son' if son else 'tam', alindi=v and v['alindi'], tazeSaat=TAZE_SAAT, lig=LIG, tur={t: {x: T[x] for x in ('ad', 'n', 'k', 'risk', 'gun')} for t, T in TUR.items()},
-        maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:2] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, bos=bos, son=Sn, karne=Kr, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
+        maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:2] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, biten=[i for i, x in E.items() if i in acikti and x['durum'] != 'acik'], bos=bos, son=Sn, karne=Kr, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
     for a, x in dr.items(): print(f"{a:<8} {'TAMAM' if x['ok'] else 'HATA '} {x['mesaj']} ({x['sn']} sn)")
     for x in u: print('MUHAFIZ', x['d'], x['m'])
     return 1 if any(x['d'] == 'kirmizi' for x in u) else 0

@@ -2,7 +2,23 @@
 import json, os, sys, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
-R = Path(__file__).resolve().parent.parent; DUSUS = -.02
+R = Path(__file__).resolve().parent.parent; DUSUS = -.02; EN_COK = 12
+
+
+def para(x): return f'{x:+,.0f} TL'.replace(',', '.') if round(x) else '0 TL'
+
+
+def sonuclar(V):
+    """Bu calismada sonuclanan sanal kuponlar; kiyas kuponu yazilmaz."""
+    L = [k for k in V['kupon'] if k['id'] in set(V.get('biten') or ()) and k['tur'] != 'kiyas' and k['sonuc'] and k['sonuc']['durum'] != 'acik']; y = []
+    if not L: return y
+    y.append(f"{len(L)} sanal kupon sonuçlandı, toplam {para(sum(k['sonuc']['net'] for k in L))}:")
+    for k in L[:EN_COK]:
+        x = k['sonuc']; s = f"{ {'kazandi': '✅', 'kismi': '➖'}.get(x['durum'], '❌')} {V['tur'].get(k['tur'], {}).get('ad', k['tur'])} ({k['gun'][8:10]}.{k['gun'][5:7]}): { {'kazandi': 'tuttu', 'kismi': 'bir kısmı döndü'}.get(x['durum'], 'yattı')}, {para(x['net'])}"
+        yatan = [f"{a['ev']} - {a['dep']} ({a['ad']}{', skor ' + '-'.join(map(str, V['skor'][a['mac']][:2])) if a['mac'] in V['skor'] else ''})" for a, r in zip(k['ayak'], x['ayak']) if r is False]
+        y.append(s + (f". Yatan: {'; '.join(yatan[:3])}" + (f' ve {len(yatan) - 3} maç daha' if len(yatan) > 3 else '') if yatan else ''))
+    if len(L) > EN_COK: y.append(f've {len(L) - EN_COK} kupon daha, hepsi panelde')
+    return y
 
 
 def metin(V, son=False):
@@ -10,6 +26,7 @@ def metin(V, son=False):
     y = [f"Muhafız: {u['m']}" for u in V['uyari'] if u['d'] == 'kirmizi']; acik = [k for k in V['kupon'] if k['sonuc'] and k['sonuc']['durum'] == 'acik' and k['tur'] != 'kiyas']
     zayif = sorted({(a['t'], f"{a['ev']} - {a['dep']}: {a['ad']}, ihtimal %{a['p']*100:.0f} iken %{x['p']*100:.0f} oldu") for k in acik for a in k['ayak']
                     if (x := (V.get('son') or {}).get(f"{a['mac']}:{a['k']}")) and x['p'] - a['p'] < DUSUS and a['mac'] not in V['skor'] and a['t'] > V['uretildi'][:19]})
+    y += sonuclar(V)
     if zayif: y += ['Zayıflayan seçimler:'] + ['- ' + z for _, z in zayif]
     if not son:
         yeni = [k for k in acik if timedelta(0) <= datetime.fromisoformat(V['uretildi']) - datetime.fromisoformat(k['verildi']) < timedelta(minutes=30)]      # yalniz bu calismada verilenler; gun karsilastirmasi gece yarisinda onceki gunu de sayiyordu
