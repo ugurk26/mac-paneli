@@ -321,6 +321,26 @@ class T(unittest.TestCase):
                 q.clear(); self.assertEqual(s.main(son=True), 0); self.assertEqual((oku()['calisma'], q), ('son', []))
             finally: [setattr(s, x, y) for x, y in eski.items()]
 
+    def test_bos_liste_yeniden_istenir(self):
+        """Gece bos gelen oran listesi ayni gun yeniden istenir; dolu liste, 4 saatten yeni deneme ve azalan hak istek harcamaz."""
+        import contextlib, io, json, tempfile
+        from pathlib import Path
+        from unittest import mock
+        q = []; saat = [None]; hak = [95]; dolu = [False]
+        class Saat(datetime):
+            @classmethod
+            def now(cls, tz=None): return saat[0]
+        def veri(onbellek=False): q.append(1); return dict(alindi=saat[0].isoformat(timespec='seconds'), maclar=[dict(id='m1')] if dolu[0] else [], atlanan=0, pin=[])
+        g0 = datetime(2026, 12, 9, 22, 23, tzinfo=timezone.utc)      # Turkiye'de 10 Aralik 01.23
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(s, 'R', Path(t)), mock.patch.object(s, 'D', Path(t)/'d'), mock.patch.object(s, 'veri', veri), mock.patch.object(s, 'analiz', lambda v, H: []), mock.patch.object(s, 'saglam', lambda v, A: []), mock.patch.object(s, 'al', mock.Mock(side_effect=RuntimeError())), mock.patch.object(s.skor, 'al', mock.Mock(side_effect=OSError())), mock.patch.object(s, 'kota', lambda: (hak[0], 250)), mock.patch.object(s, 'datetime', Saat):
+            def git(saat_, **z): saat[0] = g0 + timedelta(hours=saat_); q.clear(); s.main(**{'son': True, **z}); return len(q), json.loads((Path(t)/'panel/veri.js').read_text(encoding='utf-8')[12:-1])['calisma']
+            self.assertEqual(git(0), (1, 'tam')); self.assertEqual(git(3), (0, 'son'))                       # 4 saat dolmadi
+            e = s.oku('anlik.json', None); s.yaz(s.D/'anlik.json', {**e, 'sorulan': ['x']})
+            hak[0] = 170; self.assertEqual(git(8), (0, 'son')); hak[0] = 95                                  # kalan hak ay sonuna ancak yeter
+            self.assertEqual(git(8), (1, 'tam')); self.assertEqual(s.oku('anlik.json', None)['sorulan'], ['x'])      # gunluk skor siniri sifirlanmaz
+            dolu[0] = True; self.assertEqual(git(12), (1, 'tam')); self.assertEqual(git(18), (0, 'son'))     # liste doldu: bir daha istenmez
+            self.assertEqual(git(24), (1, 'tam'))                                                            # ertesi gun her zamanki gibi
+
     def test_baglanti_yeniden(self):
         import papi, io, tempfile
         from pathlib import Path
