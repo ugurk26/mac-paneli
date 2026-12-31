@@ -10,7 +10,7 @@ BITIS = timedelta(minutes=110); GERI = timedelta(days=12)      # mac en erken ne
 ESIK, KESIN = .75, .85                                         # ad benzerligi: ayni saatte / saat kaymissa
 BEKLE = ('STATUS_SCHEDULED', 'STATUS_POSTPONED', 'STATUS_CANCELED', 'STATUS_ABANDONED', 'STATUS_SUSPENDED')      # ertelenen mac OddsPapi kuralina kalir
 
-TAKMA = {'inter milano': 'internazionale', 'nacional da madeira': 'nacional', 'amed sportif faaliyetler': 'amed', 'copenhagen': 'kbenhavn', 'erzurumspor': 'erzurum'}      # iki kaynakta cok farkli yazilan takimlar (2.891 macta tarandi)
+TAKMA = {'inter milano': 'internazionale', 'nacional da madeira': 'nacional', 'amed sportif faaliyetler': 'amed', 'copenhagen': 'kbenhavn', 'erzurumspor': 'erzurum', 'espanyol barcelona': 'espanyol', 'deportivo alaves': 'alaves'}      # iki kaynakta cok farkli yazilan takimlar (2.891 macta tarandi)
 
 
 def zaman(s): return datetime.fromisoformat(s.replace('Z', '+00:00')[:16] + ':00').replace(tzinfo=timezone.utc)

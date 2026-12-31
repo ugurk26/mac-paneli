@@ -2,13 +2,14 @@
 sifre.py parola : yeni parola uretir, Windows kullanici ayarina yazar ve ekranda gosterir (yalniz kullanici calistirir)
 sifre.py kapat  : data/sistem -> kayit.enc, panel/veri.js -> panel/veri.enc.json
 sifre.py ac     : kayit.enc -> data/sistem"""
-import json, os, secrets, sys
+import json, os, secrets, sys, zlib
 from base64 import b64decode, b64encode
 from hashlib import pbkdf2_hmac
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 R = Path(__file__).resolve().parent.parent; D = R/'data/sistem'; TUR = 600_000
-DOSYA = ('kuponlar.json', 'sonuclar.json', 'hareket.json', 'takimlar.json', 'anlik.json', 'son.json')
+DOSYA = ('kuponlar.json', 'sonuclar.json', 'hareket.json', 'takimlar.json', 'anlik.json', 'son.json', 'tumskor.json', 'haber.json', 'kapanis.json', 'toto.json')
+ARSIV = ('arsiv.json', 'kadro.json')      # lig maclari ve kadrolar: ayri dosyada (arsiv.enc), sikistirilmis; yalniz icerigi degisince yeniden yazilir. kayit.enc bicimi degismez (Gol Pusulasi da okuyor)
 
 
 def parola():
@@ -33,13 +34,22 @@ def coz(s, p):
 
 def kapat(p, r=R):
     d = r/'data/sistem'; (r/'kayit.enc').write_text(sifrele(json.dumps({a: (d/a).read_text(encoding='utf-8') for a in DOSYA if (d/a).exists()}, ensure_ascii=False), p), encoding='ascii')
+    if a := {x: (d/x).read_text(encoding='utf-8') for x in ARSIV if (d/x).exists()}:
+        if arsiv_oku(p, r) != a: (r/'arsiv.enc').write_text(sifrele(b64encode(zlib.compress(json.dumps(a, ensure_ascii=False).encode(), 9)).decode(), p), encoding='ascii')
     v = (r/'panel/veri.js').read_text(encoding='utf-8'); (r/'panel/veri.enc.json').write_text(sifrele(v.removeprefix('window.VERI=').removesuffix(';'), p), encoding='ascii')
+
+
+def arsiv_oku(p, r=R):
+    f = r/'arsiv.enc'; return json.loads(zlib.decompress(b64decode(coz(f.read_text(encoding='ascii'), p)))) if f.exists() else {}
 
 
 def ac(p, r=R):
     d = r/'data/sistem'; d.mkdir(parents=True, exist_ok=True)
     for a, m in json.loads(coz((r/'kayit.enc').read_text(encoding='ascii'), p)).items():
         if a not in DOSYA: raise SystemExit('beklenmeyen dosya adi')
+        (d/a).write_text(m, encoding='utf-8')
+    for a, m in arsiv_oku(p, r).items():
+        if a not in ARSIV: raise SystemExit('beklenmeyen dosya adi')
         (d/a).write_text(m, encoding='utf-8')
 
 

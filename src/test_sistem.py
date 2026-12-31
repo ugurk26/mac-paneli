@@ -1,9 +1,12 @@
 """Ajanlarin cevrimdisi testleri: python src/test_sistem.py"""
-import copy, unittest
+import time, copy, json, tempfile, types, unittest
 from datetime import datetime, timedelta, timezone
+import unittest.mock
+import numpy as np
 import bildir
 import sistem as s
 AN = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
+s.skor.al = lambda lig, ay: []; s.lig.time = s.skor.time = s.kadro.time = types.SimpleNamespace(monotonic=time.monotonic, sleep=lambda x: None); s.gozcu.tara, HABER_TARA = lambda an: ([], {'x': None}), s.gozcu.tara; s.toto.time = s.lig.time; s.toto.ham = lambda u: '{"object": []}'; s.kadro.al = lambda lig, i: {}      # testler internete cikmaz, beklemez
 
 
 def mac(i, saat, sec, lig=17): return dict(id=f'm{i}', lig=lig, t=(AN + timedelta(hours=saat)).isoformat()[:19], ev=f'E{i}', dep=f'D{i}', sec=sec)
@@ -143,6 +146,148 @@ class T(unittest.TestCase):
         for boz in (lambda m: m.pop('startTime'), lambda m: m.update(startTime='x'), lambda m: m.pop('participant1Id'), lambda m: m.update(participant1Id=99), lambda m: m['bookmakerOdds']['iddaa'].update(markets=None), lambda m: m['bookmakerOdds']['iddaa']['markets']['101']['outcomes']['101'].pop('players')):
             v = ver_(1, boz); self.assertEqual((len(v['maclar']), v['atlanan']), (4, 1)); self.assertEqual(s.saglam(v, s.analiz(v, {})), [])
         v = ver_(3, lambda m: m.pop('startTime')); self.assertIn('okunamadı', ' '.join(s.saglam(v, s.analiz(v, {})))); self.assertEqual(ver_(0, None)['atlanan'], 0)      # cogu bozuksa kupon verilmez
+
+    def test_lig(self):
+        """Puan durumu, form, istatistik, arsiv ve sezon sonu tahmini elle hesaplanan kucuk ligle ayni."""
+        lg = s.lig; tk = [f'{i}' for i in range(18)]; st = lambda a, b, c: [dict(name='totalShots', displayValue=a), dict(name='shotsOnTarget', displayValue=b), dict(name='wonCorners', displayValue=c)]
+        def e(i, ev, dep, h, a, gun='2026-10-01', d='STATUS_FULL_TIME', sut='10'): return dict(id=i, date=f'{gun}T15:00Z', status=dict(type=dict(name=d, completed=True)), competitions=[dict(details=[dict(yellowCard=True, team=dict(id=ev))], competitors=[dict(homeAway='home', team=dict(id=ev, displayName=f'Takim {ev}', shortDisplayName=f'T{ev}'), score=str(h), statistics=st(sut, '4', '6')), dict(homeAway='away', team=dict(id=dep, displayName=f'Takim {dep}'), score=str(a), statistics=st(sut, '2', '3'))])])
+        A = lg.bos(2026); self.assertEqual(lg.ekle(A, 'eng.1', [e('a', '1', '2', 2, 0), e('b', '2', '1', 1, 1, '2026-10-08'), e('c', '1', '3', 0, 1, '2026-10-15', 'STATUS_POSTPONED'), e('d', '1', '2', 5, 5, '2026-05-01'), e('e', '1', '2', 9, 0, '2026-12-01'), dict(bozuk=1)]), 3)
+        x, y = lg.tablo(A, 'eng.1', {}); self.assertEqual((x['ad'], x['o'], x['p'], x['ag'], x['yg'], x['f'], x['ev'], x['dp']), ('Takim 1', 2, 4, 3, 1, 'GB', [1, 0, 0], [0, 1, 0])); self.assertEqual((y['p'], y['f']), (1, 'MB')); self.assertNotIn('son', x)      # ayni eslemenin ikincisi (play-off) sayilmaz
+        self.assertEqual(x['st'], [10, 3, 4.5, .5, 10, 3, 4.5, .5]); B = lg.bos(2026); lg.ekle(B, 'eng.1', [e('a', '1', '2', 2, 0, sut='0')]); self.assertIsNone(lg.tablo(B, 'eng.1', {})[0]['st'])      # girilmemis istatistik 0 sayilmaz
+        A = lg.bos(2026); n = 0
+        for i in range(18):
+            for j in range(18):
+                if i != j and (i + j) % 3 == 0: n += 1; lg.ekle(A, 'tur.1', [e(f'{i}-{j}', tk[i], tk[j], 3 if i < j else 0, 0 if i < j else 2, f'2026-{9 + n % 3:02d}-{1 + n % 27:02d}')])
+        T_ = lg.tablo(A, 'tur.1', {}); self.assertEqual(len(T_), 18); self.assertAlmostEqual(sum(x['son'][3] for x in T_), 1, 2); self.assertAlmostEqual(sum(x['son'][5] for x in T_), 3, 2); ust, alt = (next(x for x in T_ if x['i'] == i) for i in ('0', '17')); self.assertGreater(ust['gu'][0], alt['gu'][0]); self.assertGreater(ust['son'][0], alt['son'][0])
+        self.assertTrue(all(x['son'][1] <= x['son'][0] <= x['son'][2] and x['p'] <= x['son'][1] for x in T_))
+        A['ad'].update({'0': 'Galatasaray', '1': 'Besiktas'}); LG, SM, E = lg.ozet(A, [dict(id='m', lig=52, ev='Galatasaray Istanbul', dep='Olmayan', t='')]); self.assertEqual(E, {'m': ['0', None]}); self.assertEqual(len(SM['0']), 5); self.assertGreater(SM['0'][0][0], SM['0'][-1][0]); self.assertEqual(set(LG), {52})
+        C = lg.devir(A, datetime(2027, 8, 1, tzinfo=timezone.utc)); self.assertEqual((C['yil'], C['mac'], set(C['on'])), (2027, {}, {'tur.1'})); self.assertIs(lg.devir(A, AN), A); json.dumps(C)
+
+    def test_lig_istekleri(self):
+        """Biten ay bir kez, bu ay gunde bir kez; calisma basina sinir; ilk redde durur."""
+        lg = s.lig; q = []; A = lg.bos(2026); g = lambda lig, ay: q.append((lig, ay)) or []
+        self.assertEqual(lg.topla(A, AN, g, {('tur.1', '202612'): []}), (30, 23, None)); self.assertNotIn(('tur.1', '202612'), q); self.assertEqual({a for _, a in q[:8]}, {'202612'})
+        self.assertEqual(lg.topla(A, AN, g)[:2], (23, 0)); self.assertEqual(lg.topla(A, AN, g)[:2], (0, 0)); self.assertEqual(len(q), len(set(q)))
+        q.clear(); self.assertEqual(lg.topla(A, AN + timedelta(days=1), g)[:2], (9, 0)); q.clear(); lg.topla(A, datetime(2027, 1, 8, tzinfo=timezone.utc), g); self.assertEqual({a for _, a in q}, {'202612', '202701'}); q.clear(); lg.topla(A, datetime(2027, 1, 9, tzinfo=timezone.utc), g); self.assertEqual({a for _, a in q}, {'202701'})      # biten ay, bittikten sonra bir kez daha alinir
+        def red(lig, ay): q.append(1); raise s.skor.urllib.error.HTTPError('', 403, '', None, None)
+        q.clear(); n, eksik, h = lg.topla(lg.bos(2026), AN, red); self.assertEqual((n, len(q), eksik), (1, 1, 54)); self.assertIn('403', h)
+
+    def test_lig_hatasi_kuponu_durdurmaz(self):
+        u = s.muhafiz({'Lig': dict(ok=False, mesaj='x'), 'Veri': dict(ok=True, mesaj='')}, dict(alindi=AN.isoformat()), [], {}, None, AN, 0, []); self.assertEqual([x['d'] for x in u], ['sari'])
+
+    def test_arsiv_sifreleme(self):
+        import sifre; from pathlib import Path; p = 'deneme-parolasi-uzun'
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as t2, unittest.mock.patch.object(sifre, 'TUR', 1000):
+            r, r2 = Path(t), Path(t2); (r/'data/sistem').mkdir(parents=True); (r/'panel').mkdir(); (r/'panel/veri.js').write_text('window.VERI={};', encoding='utf-8'); (r/'data/sistem/kuponlar.json').write_text('[]', encoding='utf-8'); a = '{"ad":"Beşiktaş"}'; [(r/'data/sistem'/x).write_text(a, encoding='utf-8') for x in sifre.ARSIV]
+            sifre.kapat(p, r); x = (r/'arsiv.enc').read_text(); sifre.kapat(p, r); self.assertEqual((r/'arsiv.enc').read_text(), x); self.assertNotIn('arsiv.json', json.loads(sifre.coz((r/'kayit.enc').read_text(), p)))      # icerik ayniysa dosya yeniden yazilmaz
+            for f in ('kayit.enc', 'arsiv.enc'): (r2/f).write_bytes((r/f).read_bytes())
+            sifre.ac(p, r2); self.assertEqual([(r2/'data/sistem'/x).read_text(encoding='utf-8') for x in sifre.ARSIV], [a, a]); (r2/'arsiv.enc').unlink(); sifre.ac(p, r2)
+
+    def test_haber(self):
+        """Yalniz dogru takima, dogru konuya; bozuk ya da tehlikeli akis kabul edilmez."""
+        g = s.gozcu; rss = lambda *L: ('<rss><channel>' + ''.join(f'<item><title>{b}</title><description>{o}</description><link>{u}</link><pubDate>{t}</pubDate></item>' for b, o, u, t in L) + '</channel></rss>').encode(); z = 'Fri, 25 Dec 2026 08:00:00 GMT'
+        H = g.ayikla(rss(('Arsenal striker ruled out for three weeks with hamstring injury', '', 'https://x/1', z), ('Arsenal women injury blow', '', 'https://x/2', z), ('Chelsea win', 'No injuries.', 'https://x/3', z), ('Leeds beat Fulham', '', 'javascript:alert(1)', z), ('Arsenal eski', '', 'https://x/4', 'Fri, 04 Dec 2026 08:00:00 GMT')), 'BBC', 'en', AN); self.assertEqual([h['u'][-1] for h in H], ['1', '2', '3'])
+        M = {'a': ('Arsenal', 'Chelsea', AN + timedelta(days=1)), 'uzak': ('Arsenal', 'Lyon', AN + timedelta(days=9)), 'basladi': ('Arsenal', 'Lyon', AN - timedelta(hours=1))}; C = g.isle({}, H, M, AN); self.assertEqual(set(C), {'a'}); self.assertEqual([(x['ta'], x['ko'], x['kesin']) for x in C['a']], [('e', 'sakat', True), ('d', 'genel', False)])
+        self.assertEqual(g.isle(C, [], M, AN + timedelta(hours=3)), C); self.assertEqual(g.isle(C, [], M, AN + timedelta(hours=23, days=5)), {}); self.assertEqual(g.isle(C, H, M, AN), C)      # akistan dusen haber kalir, tekrar etmez, mac baslayinca silinir
+        H = g.ayikla(rss(('Arsenal and Chelsea draw after red card', '', 'https://x/5', z), ('Aldershot sack player', 'Arsenal have sacked their coach. Lyon too.', 'https://x/6', z)), 'BBC', 'en', AN); self.assertEqual([(x['ta'], x['ko'], x['kesin'], x['u'][-1]) for x in g.isle({}, H, M, AN)['a']], [('?', 'ceza', False, '5')])      # iki takima yazilan tek satir; basligi ilgisiz haber atilir
+        with self.assertRaises(ValueError): g.ayikla(b'<!DOCTYPE x [<!ENTITY a "b">]><rss/>', 'x', 'en', AN)
+        def ac(q, timeout): raise OSError('x')
+        H, h = HABER_TARA(AN, ac); self.assertEqual(H, []); self.assertTrue(all(h.values())); self.assertNotIn('Google', ' '.join(g.KAYNAK))
+
+    def test_kadro(self):
+        kd = s.kadro; o = lambda i, st, kir=0: dict(starter=st, athlete=dict(id=i, displayName=f'O{i}'), stats=[dict(name='redCards', value=kir)]); T_ = lambda t, ilk, yedek=(), kir=(): dict(team=dict(id=t), roster=[o(i, True, i in kir) for i in ilk] + [o(i, False) for i in yedek]); D_ = dict(rosters=[]); q = []
+        B = list(range(100, 111)); ars = s.lig.bos(2026); ars['mac'] = {f'm{n}': ['eng.1', f'2026-12-{10 + n}T15:00', '1', '2', 1, 0, *[None]*8] for n in range(6)}; K = {f'm{n}': dict(rosters=[T_('1', list(range(1, 12))), T_('2', B)]) for n in range(6)}
+        K['m5'] = dict(rosters=[T_('1', [*range(3, 12), 20, 21], [2], [3]), T_('2', B)]); k = kd.bos(); g = lambda lig, i: q.append(i) or K[i]; M = [(AN + timedelta(days=1), ['1', None]), (AN + timedelta(days=9), ['3', '4'])]
+        self.assertEqual(kd.topla(k, ars, M, AN, g, en_cok=2), (2, 3, None)); self.assertEqual(kd.topla(k, ars, M, AN, g), (3, 0, None)); self.assertEqual(kd.topla(k, ars, M, AN, g)[0], 0); self.assertEqual(sorted(q), ['m1', 'm2', 'm3', 'm4', 'm5'])      # mac basina bir istek, yalniz son 5
+        x = kd.takim(k, ars, '1', 'eng.1'); self.assertEqual((x['n'], x['y'], x['k'], len(x['d'])), (5, ['O1'], ['O3'], 11)); self.assertEqual(kd.takim(k, ars, '1', 'uefa.champions')['k'], []); self.assertIsNone(kd.takim(k, ars, '9', 'eng.1'))      # O2 yedekte: eksik sayilmaz
+        ars['mac']['m6'] = ['eng.1', '2026-12-24T15:00', '1', '2', 1, 0, *[None]*8]; self.assertEqual(kd.takim(k, ars, '1', 'eng.1')['y'], [])      # en yeni macin kadrosu bilinmiyor
+        def red(lig, i): q.append(i); raise s.skor.urllib.error.HTTPError('', 403, '', None, None)
+        q.clear(); n, kalan, h = kd.topla(kd.bos(), ars, M, AN, red); self.assertEqual((n, len(q), kalan), (1, 1, 5)); self.assertIn('403', h); self.assertEqual(kd.cevir(D_), ({}, {}))
+        kd.eskit(k, ars, AN + timedelta(days=48)); self.assertEqual(set(k['m']), {'m3', 'm4', 'm5'}); self.assertNotIn('?', [a for a in k['ad'].values()])
+        e = dict(id='77', date='2026-12-26T12:00Z', status=dict(type=dict(name='STATUS_SCHEDULED', completed=False)), competitions=[dict(competitors=[dict(homeAway='home', team=dict(displayName='Fulham')), dict(homeAway='away', team=dict(displayName='Arsenal'))])]); A = [dict(id='x', lig=17, t='2026-12-26T12:00:00', ev='Fulham FC', dep='Arsenal FC')]; k = kd.bos(); q.clear(); f = lambda l, a: q.append(a) or [e]
+        kd.kimlik(k, A, AN, f); kd.kimlik(k, A + [dict(A[0], id='y', ev='Yok')], AN, f); self.assertEqual((k['e'], q), ({'x': ['eng.1', '77']}, ['202612'])); kd.kimlik(k, [], AN, f); self.assertEqual(k['e'], {})      # ayni gun ikinci kez sorulmaz
+        k['e'] = {'x': ['eng.1', '77'], 'z': ['eng.1', '78']}; q.clear(); K['m5']['rosters'][0].update(homeAway='away', formation='4-4-2'); K['m5']['rosters'][1]['homeAway'] = 'home'; A2 = [dict(A[0], t=(AN + timedelta(minutes=60)).isoformat()[:19]), dict(A[0], id='z', t=(AN + timedelta(minutes=95)).isoformat()[:19])]
+        z = kd.ilk11(k, A2, AN, lambda l, i: q.append(i) or K['m5'], ara=0); self.assertEqual((set(z), q), ({'x'}, ['77'])); self.assertEqual((z['x']['dep']['diz'], z['x']['dep']['O'][0], z['x']['dep']['O'][-1], len(z['x']['ev']['O'])), ('4-4-2', ['3', 'O3', True], ['2', 'O2', False], 11)); self.assertEqual((kd.ilk11(k, A2, AN, lambda l, i: {}, ara=0), kd.ilk11(k, A2, AN, red, ara=0)), ({}, {}))      # yalniz son 80 dakika; aciklanmadiysa ya da kaynak kapaliysa bos
+
+    def test_kapanis(self):
+        kp = s.kapanis; t = AN - timedelta(hours=4); z = lambda dk, o, ak=True: dict(createdAt=(t + timedelta(minutes=dk)).isoformat()[:19] + '.123Z', price=o, active=ak); v = lambda *L: dict(bookmakers=dict(pinnacle=dict(markets={'101': dict(outcomes={k: dict(players={'0': x}) for k, x in zip(('101', '102', '103'), L)})})))
+        iyi = v([z(-600, 2.), z(-2, 1.5), z(1, 9.), z(-1, 7., False)], [z(-5, 4.4)], [z(-3, 6.8)]); C = kp.coz(iyi, t, s.PAZAR, s.CS); self.assertAlmostEqual(C['101'] + C['102'] + C['103'], 1, 3); self.assertGreater(C['101'], .6); self.assertAlmostEqual(C['101902'], C['101'] + C['102'], 3)      # mac ici ve kapali fiyat kullanilmaz
+        self.assertEqual(kp.coz(v([z(-600, 1.5)], [z(-600, 4.4)], [z(-600, 6.8)]), t, s.PAZAR, s.CS), {}); self.assertEqual(kp.coz(None, t, s.PAZAR, s.CS), {})
+        a = lambda i, o=1.2: dict(mac=i, t=t.isoformat()[:19], k='101', p=.6, o=o); K = [dict(tur='tek', ayak=[a('a')]), dict(tur='guvenli', ayak=[a('a', 1.3), a('b')]), dict(tur='kiyas', ayak=[a('c')])]; q = []; KP = {}
+        g = lambda i: q.append(i) or (iyi if i != 'b' else None)
+        for _ in range(5): kp.topla(KP, K, AN, g, s.PAZAR, s.CS)
+        self.assertEqual((q.count('a'), q.count('b')), (1, 3)); O = kp.ozet(K, KP); self.assertEqual((O['hepsi']['n'], O['tek']['n'], O['kiyas']['n']), (1, 1, 1)); self.assertAlmostEqual(O['hepsi']['har'], C['101'] - .6, 3); self.assertAlmostEqual(O['hepsi']['deg'], 1.2*C['101'] - 1, 3); self.assertIsNone(O['hepsi']['hp'])
+        def hata(i): q.append(i); raise RuntimeError('OddsPapi 429')
+        q.clear(); self.assertEqual(kp.topla({}, K, AN, hata, s.PAZAR, s.CS)[:2], (0, 3)); self.assertEqual(len(q), 1); self.assertEqual(kp.topla({}, [dict(ayak=[dict(a('d'), t=(AN + timedelta(hours=1)).isoformat()[:19])])], AN, hata, s.PAZAR, s.CS), (0, 0, None))
+        T_ = lambda n, net: dict(verilen=n, biten=n, kazanan=5, tutar=1, net=net, bek=0, bekk=4.); r = kp.karar({'tek': T_(99, -9), 'guvenli': T_(100, -9), 'dengeli': T_(130, 9), 'guvenli-eski': T_(200, -9), 'kiyas': T_(200, -9)}, s.TUR); self.assertEqual({k: x['durum'] for k, x in r.items()}, dict(tek='bekle', guvenli='zarar', dengeli='surer'))
+
+    def test_toto_kupon_hesabi(self):
+        """Kupon secimi ve tutma ihtimali, butun birlesimleri tek tek deneyen ayri hesapla ayni."""
+        import itertools; t = s.toto; r = np.random.default_rng(3)
+        for en in (1, 6, 12, 32):
+            P = r.dirichlet((2, 1.5, 1.5), 5); H = [k for n in (1, 2, 3) for k in itertools.combinations(range(3), n)]; en_iyi = max(np.prod([P[j][list(k)].sum() for j, k in enumerate(L)]) for L in itertools.product(H, repeat=5) if np.prod([len(k) for k in L]) <= en)
+            self.assertAlmostEqual(np.prod([P[j][list(k)].sum() for j, k in enumerate(t.sec(P, en))]), en_iyi, 9)
+        P = r.dirichlet((3, 2, 2), 15); L = t.sec(P, 32); self.assertAlmostEqual(t.olc(P, L)['p15'], np.prod([P[j][list(k)].sum() for j, k in enumerate(L)]), 9)
+        S = [int(x) for x in r.integers(0, 3, 15)]; S = [k[0] if j < 13 else x for j, (k, x) in enumerate(zip(L, S))]; say = {}
+        for k in itertools.product(*L): n = sum(a == b for a, b in zip(k, S)); say[n] = say.get(n, 0) + 1
+        self.assertEqual(t.tutan(L, S), {n: say[n] for n in (15, 14, 13, 12) if n in say})
+        self.assertEqual(t.sec([[.9, .05, .05]], 2, {0: {0}}), [(0, 1)])                                  # haberi olan taraf tek basina yazilmaz
+        self.assertEqual(t.kazanc({14: 1, 12: 2}, {'14': [3, 100000.], '12': [98, 500.]}), round(75000 - .2*(75000 - 66935) + 2*490))
+
+    def test_toto_akisi(self):
+        """Taslak tazelenir, kapanisa 30 saat kala kilitlenir, sonra degismez; sonuc ve ikramiye bir kez yazilir; kaynak bozulursa eldeki kalir."""
+        t = s.toto; AN = datetime(2026, 12, 30, 9, tzinfo=timezone.utc); E = [f'Takim{chr(65 + i)}lar' for i in range(15)]; D_ = [f'{chr(65 + i)*2}spor {chr(90 - i)*3}' for i in range(15)]; son = [None]; istek = []; od = dict(fifteenWinCount=0, fifteenWinPrize=0, fourteenWinCount=2, fourteenWinPrize=9000, thirteenWinCount=9, thirteenWinPrize=900, twelveWinCount=99, twelveWinPrize=90)
+        sayfa = lambda y: ''.join(f'<div class="match tr"><div class="names"><span>{e}</span><span class="vs">-</span><span>{d}</span></div>' + ''.join(f'<div class="pick s{k} " style="x"><span class="s">{k}</span><span class="p">{v}%</span></div>' for k, v in zip('1X2', y)) + '</div>' for e, d in zip(E, D_))
+        kal = [sayfa((60, 25, 15))]
+        def ac(u):
+            istek.append(u)
+            if 'sportotokazan' in u: return kal[0]
+            if 'GameRound?' in u: return json.dumps(dict(object=[dict(id=7, name='26. Oyun Programı', roundCloseDate='2027-01-01T22:55:00')]))
+            if 'GetGameMatches' in u: return json.dumps(dict(object=[dict(match=dict(homeTeam=dict(name=e), awayTeam=dict(name=d), date='2027-01-02T18:00:00', fullTimeWin=son[0])) for e, d in zip(E, D_)]))
+            return json.dumps(dict(object=od))
+        pin = [dict(id='m0', t='2027-01-02T15:00:00', ev=E[0], dep=D_[0], p=np.array([.5, .3, .2]))]; T = {}; g = lambda an, haber={}: t.guncelle(T, pin, None, haber, AN.isoformat(), an, {'m0'}, ac)
+        self.assertIsNone(g(AN)); r = T['7']; self.assertFalse(r['kesin']); self.assertEqual([x['ky'] for x in r['mac'][:2]], ['pinnacle', 'kalabalik']); self.assertEqual((r['mac'][0]['id'], r['mac'][0]['p'], r['mac'][0]['k'], len(r['kupon'])), ('m0', [.5, .3, .2], [.6, .25, .15], 3)); json.dumps(T)
+        n = len(istek); kal[0] = '<html>'; self.assertIn('Kalabalık', g(AN + timedelta(hours=1))); self.assertEqual((len(istek) - n, len(T['7']['kupon']), T['7']['mac'][1]['ky']), (3, 3, 'kalabalik'))      # sayfa acilmadi: son bilinen yuzdeler kalir
+        T.clear(); g(AN + timedelta(hours=1)); self.assertEqual((T['7']['kupon'], T['7']['mac'][1]['ky']), (None, 'yok')); self.assertIn('14 maç', T['7']['neden'])      # 1 taninan mac yetmez: kupon yok
+        kal[0] = sayfa((60, 25, 15)); hb = {'m0': [dict(ta='e', ko='sakat', kesin=True, t=(AN + timedelta(hours=1)).isoformat())]}; self.assertIsNone(g(AN + timedelta(hours=35), hb)); r = T['7']; self.assertTrue(r['kesin']); self.assertEqual(r['mac'][0]['uy'], ['1']); self.assertGreater(len(r['kupon']['kucuk']['s'][0]), 1)
+        a = json.dumps(T); kal[0] = sayfa((10, 25, 65)); g(AN + timedelta(hours=40)); self.assertEqual(json.dumps(T), a)      # kilitli kupon degismez
+        son[0] = 1; self.assertIsNone(g(AN + timedelta(days=5))); r = T['7']; self.assertEqual((r['odul']['14'], r['mac'][0]['s']), ([2, 9000.], 0)); z = t.ozet(T, AN + timedelta(days=5)); self.assertEqual((z['acik'], len(z['biten']), z['biten'][0]['bilen']['kucuk'][15]), ([], 1, 1)); self.assertGreater(z['biten'][0]['kaz']['kucuk'], 0)
+        n = len(istek); g(AN + timedelta(days=6)); self.assertEqual(len(istek) - n, 1)                                        # bitmis hafta yeniden sorulmaz
+        def kapali(u): raise OSError('kapali')
+        a = json.dumps(T); self.assertIn('alınamadı', t.guncelle(T, [], None, {}, None, AN, (), kapali)); self.assertEqual(json.dumps(T), a)
+
+    def test_toto_kaynak_denetimi(self):
+        t = s.toto; L = [dict(e=f'{chr(65 + i)*5}', d=f'{chr(90 - i)*5}', t='2027-01-02T18:00:00+03:00', s=None, noter=False) for i in range(15)]; pin = [dict(id=str(i), t='2027-01-02T15:00:00', ev=x['e'], dep=x['d'], p=np.array([.7, .2, .1])) for i, x in enumerate(L)]
+        ters = [(x['e'], x['d'], np.array([.1, .2, .7])) for x in L]; self.assertTrue(all('k' not in x for x in t.tahta(L, pin, None, {}, None, ters))); self.assertTrue(all('k' in x for x in t.tahta(L, pin, None, {}, None, [(e, d, q[::-1]) for e, d, q in ters])))      # karismis yuzdeler atilir
+        self.assertEqual(t.kalabalik_esle(L, [('Baska', 'Hafta', 0)]*15), {})
+        p = t.uclu(1.6, 1.1); self.assertAlmostEqual(p.sum(), 1); self.assertGreater(p[0], p[2])
+
+    def test_sure_siniri(self):      # kaynak cok yavassa ajan kendini durdurur, kalan is sonraki calismaya kalir
+        import kadro as kd, kapanis as kp, lig; from unittest import mock; AN = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+        def yavas():
+            s = [0.]
+            def f(*a): s[0] += 50; return s[0]
+            return f
+        q = []; ars = dict(yil=2026, ay={}, mac={}, tk={})
+        with mock.patch.object(lig.time, 'monotonic', yavas()): self.assertEqual((lig.topla(ars, AN, lambda l, a: q.append(a) or [], ara=0)[0], len(q)), (2, 2))
+        q = []; K = [dict(tur='g', ayak=[dict(mac=str(i), t='2026-12-30T12:00:00', k='ms1', p=.5, o=2.) for i in range(9)])]
+        with mock.patch.object(kp.time, 'monotonic', yavas()): self.assertEqual((kp.topla({}, K, AN, lambda i: q.append(i) or {}, {}, {})[1], len(q)), (7, 2))
+        q = []; M = [(AN + timedelta(days=1), ['1', '2'])]
+        with mock.patch.object(kd.time, 'monotonic', yavas()), mock.patch.object(kd, 'son_maclar', lambda a, x: [(f'{x}{i}', ['eng.1', '2026-12-20T12:00']) for i in range(4)]): self.assertEqual((kd.topla(kd.bos(), {}, M, AN, lambda l, i: q.append(i) or {}, ara=0)[1], len(q)), (6, 2))
+
+    def test_yeni_ajanlar_kuponu_degistirmez(self):
+        """Haber, Kadro ve Kapanis tumden bozulsa da ayni kuponlar cikar ve yayin durmaz."""
+        import contextlib, io; from pathlib import Path; from unittest import mock
+        O = lambda S, L: dict(outcomes={k: {'players': {'0': dict(price=x, active=True)}} for k, x in zip(S, L)}); b = lambda *x: dict(markets={'101': O(('101', '102', '103'), x)}); t0 = (datetime.now(timezone.utc) + timedelta(hours=6)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+        F = lambda w: [dict(fixtureId=f'm{i}', tournamentId=52, startTime=t0, participant1Id=2*i, participant2Id=2*i + 1, bookmakerOdds={w: b(1.32, 4., 5.4) if w == 'iddaa' else b(1.33 + i/100, 5.4, 9.8)}) for i in range(4)]
+        al = lambda uc, **q: [] if uc != 'odds-by-tournaments' or q['tournamentIds'] != s.GRUP[0] else F(q['bookmaker']); C = []
+        for boz in (0, 1):
+            with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()), contextlib.ExitStack() as x:
+                for a in (mock.patch.object(s, 'R', Path(t)), mock.patch.object(s, 'D', Path(t)/'d'), mock.patch.object(s, 'al', al), mock.patch.object(s, 'kota', lambda: (79, 250)), mock.patch.object(s, 'time', types.SimpleNamespace(monotonic=time.monotonic, sleep=lambda x: None, time=lambda: 0))): x.enter_context(a)
+                if boz:
+                    for m, a in ((s.gozcu, 'tara'), (s.kadro, 'kimlik'), (s.kapanis, 'topla'), (s.toto, 'guncelle')): x.enter_context(mock.patch.object(m, a, mock.Mock(side_effect=ValueError('bozuk'))))
+                s.yaz(s.D/'takimlar.json', {str(i): f'T{i}' for i in range(8)}); kod = s.main(); v = json.loads((s.R/'panel/veri.js').read_text(encoding='utf-8')[12:-1]); self.assertEqual(kod, 0, v['uyari']); C.append([(k['id'], [(a['mac'], a['k'], a['p'], a['o']) for a in k['ayak']]) for k in v['kupon']]); self.assertEqual([a for a, y in v['ajan'].items() if not y['ok']], ['Haber', 'Kadro', 'Kapanış', 'Toto'] if boz else [])
+        self.assertTrue(C[0]); self.assertEqual(C[0], C[1])
 
     def test_kapi_ve_muhafiz(self):
         o = lambda a, b: dict(pinnacle={'101': dict(zip(('101', '102', '103'), a))}, iddaa={'101': dict(zip(('101', '102', '103'), b))}); m = dict(id='x', lig=17, t='2026-12-26T12:00:00', ev='A', dep='B')
