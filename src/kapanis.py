@@ -39,14 +39,15 @@ def topla(KP, K, an, getir, PAZAR, CS, en_cok=EN_COK):
     return yeni, len(I) - say, sorun
 
 
-def ozet(K, KP):
-    """Tur basina ve toplam (kiyas haric): n secim, hareket (kapanis ihtimali - alinan ihtimal), deger (alinan oran x kapanis ihtimali - 1), hata payi. Ayni secim bir turde bir kez, ilk alindigi haliyle sayilir."""
+def ozet(K, KP, TUR=None):
+    """Tur basina ve toplam (kiyas haric): n secim, hareket (kapanis ihtimali - alinan ihtimal), deger (alinan oran x kapanis ihtimali - 1), hata payi. Ayni secim bir turde bir kez, ilk alindigi haliyle sayilir.
+    TUR verilirse eski kuralin kuponlari karnedeki gibi ayri (tur-N-eski) toplanir."""
     G = {}
     for k in K:
         for a in k['ayak']:
             q = KP.get(a['mac'], {}).get(a['k'])
             if q:
-                for t in {k['tur'], *(['hepsi'] if k['tur'] != 'kiyas' else [])}: G.setdefault(t, {}).setdefault((a['mac'], a['k']), (q - a['p'], a['o']*q - 1))
+                for t in {k['tur'] + f"-{len(k['ayak'])}-eski"*bool(TUR and len(k['ayak']) != TUR[k['tur']]['n']), *(['hepsi'] if k['tur'] != 'kiyas' else [])}: G.setdefault(t, {}).setdefault((a['mac'], a['k']), (q - a['p'], a['o']*q - 1))
 
     def bir(X):
         M = {}
@@ -57,5 +58,5 @@ def ozet(K, KP):
 
 
 def karar(T, TUR, hedef=100):
-    """Karar gunu: tur basina hedef kadar sonuc birikmeden hukum verilmez. Yalniz bilgi; kupon turunu durdurmak kullanicinin karari. Eski kuralin (tur-eski) kuponlari sayilmaz."""
+    """Karar gunu: tur basina hedef kadar sonuc birikmeden hukum verilmez. Yalniz bilgi; kupon turunu durdurmak kullanicinin karari. Eski kuralin (tur-N-eski) kuponlari sayilmaz."""
     return {t: dict(n=x['biten'], hedef=hedef*max(1, x['biten']//hedef), tuttu=x['kazanan'], bek=round(x.get('bekk', 0), 1), net=x['net'], durum='bekle' if x['biten'] < hedef else 'zarar' if x['net'] < 0 else 'surer') for t, x in T.items() if t in TUR and t != 'kiyas'}

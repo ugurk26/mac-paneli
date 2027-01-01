@@ -30,21 +30,21 @@ class T(unittest.TestCase):
         self.assertGreaterEqual(len({s.gun(a['t']) for a in next(k for k in K if k['tur'] == 'kombo')['ayak']}), 2)
         self.assertTrue(all(len(k['ayak']) >= 4 for k in K if k['tur'].startswith('sistem')))
 
-    def test_kural5_mac_sayisi(self):
-        K, *_ = ver(); self.assertEqual({k['tur']: (len(k['ayak']), k['k']) for k in K if k['tur'] in s.ISABET}, dict(tek=(1, 1), guvenli=(2, 2), dengeli=(3, 3), kombo=(4, 4)))
+    def test_kural7_mac_sayisi(self):
+        K, *_ = ver(); self.assertEqual({k['tur']: (len(k['ayak']), k['k']) for k in K if k['tur'] in s.ISABET}, dict(tek=(1, 1), guvenli=(1, 1), dengeli=(1, 1), kombo=(4, 4)))
+        K, *_ = ver([mac(i, 3, [se('101', p, o)]) for i, (p, o) in enumerate([(.84, 1.05), (.80, 1.17), (.75, 1.18), (.69, 1.25), (.68, 1.31), (.66, 1.33), (.61, 1.40)])]); self.assertEqual({k['tur']: k['ayak'][0]['o'] for k in K if k['tur'] in ('tek', 'guvenli', 'dengeli')}, dict(tek=1.05, guvenli=1.18, dengeli=1.33))      # oran araligi disindaki daha yuksek ihtimal alinmaz
 
     def test_en_dusuk_oran(self):
-        f = lambda o: {k['tur'] for k in ver([mac(i, 3 + 8*i, [se('101902', .84, o)]) for i in range(2)] + [mac(5 + i, 3, [se('101902', .84, o)]) for i in range(3)])[0]}; self.assertLessEqual(set(s.ISABET), f(1.05)); self.assertFalse(set(s.ISABET) & f(1.04))
+        f = lambda o: {k['tur'] for k in ver([mac(i, 3 + 8*i, [se('101902', .84, o)]) for i in range(2)] + [mac(5 + i, 3, [se('101902', .84, o)]) for i in range(3)])[0]}; self.assertLessEqual({'tek', 'kombo'}, f(1.05)); self.assertFalse(set(s.ISABET) & f(1.04))
 
     def test_cesit(self):
         M = [mac(i, 3 + i/10, [se('101', .72, 1.20), se('104', .72, 1.19), se('108', .72, 1.22), se('1013', .72, 1.21)]) for i in range(9)]; K, *_ = ver(M)
-        for k in K:
-            if k['tur'] in ('guvenli', 'dengeli'): g = [s.grup(a['k']) for a in k['ayak']]; self.assertLessEqual(max(map(g.count, g)), 2); self.assertGreaterEqual(len(set(g)), 2)
-        z = [(a['mac'], a['k']) for k in K if k['tur'] in ('guvenli', 'dengeli') for a in k['ayak']]; self.assertEqual(len(z), len(set(z)))
-        self.assertIn('guvenli', [k['tur'] for k in ver([mac(i, 3, [se('108', .72, 1.2)]) for i in range(3)])[0]])          # tek bahis turu varsa kural gevser
+        z = [k['ayak'][0]['mac'] for k in K if k['tur'] in ('tek', 'guvenli')]; self.assertEqual(len(set(z)), 2)      # esit ihtimalde ayni mac iki kuponda kullanilmaz
+        K, *_ = ver([mac(i, 3 + 8*i, [se('101', .72, 1.20), se('104', .72, 1.19), se('1013', .72, 1.21)]) for i in range(9)]); g = [s.grup(a['k']) for a in next(k for k in K if k['tur'] == 'kombo')['ayak']]; self.assertLessEqual(max(map(g.count, g)), 2)
+        self.assertIn('kombo', [k['tur'] for k in ver([mac(i, 3 + 11*i, [se('108', .72, 1.2)]) for i in range(5)])[0]])          # tek bahis turu varsa kural gevser
 
     def test_zorla_doldurmaz_ve_baslamis_mac(self):
-        K, yeni, bos = ver([mac(1, 3, [se('101', .75, 1.17)])]); self.assertEqual([k['tur'] for k in K], ['tek']); self.assertIn('guvenli', bos)
+        K, yeni, bos = ver([mac(1, 3, [se('101', .75, 1.17)])]); self.assertEqual([k['tur'] for k in K], ['tek']); self.assertLessEqual({'guvenli', 'dengeli', 'kombo'}, set(bos))
         self.assertEqual(ver([mac(1, -1, [se('101', .75, 1.17)])])[0], []); self.assertEqual(ver([mac(1, .2, [se('101', .75, 1.17)])])[0], [])
 
     def test_tek_en_yuksek_ihtimal(self): self.assertEqual(ver([mac(1, 3, [se('101', .72, 1.30)]), mac(2, 3, [se('101', .84, 1.05)])])[0][0]['ayak'][0]['mac'], 'm2')
@@ -219,7 +219,8 @@ class T(unittest.TestCase):
         self.assertEqual((q.count('a'), q.count('b')), (1, 3)); O = kp.ozet(K, KP); self.assertEqual((O['hepsi']['n'], O['tek']['n'], O['kiyas']['n']), (1, 1, 1)); self.assertAlmostEqual(O['hepsi']['har'], C['101'] - .6, 3); self.assertAlmostEqual(O['hepsi']['deg'], 1.2*C['101'] - 1, 3); self.assertIsNone(O['hepsi']['hp'])
         def hata(i): q.append(i); raise RuntimeError('OddsPapi 429')
         q.clear(); self.assertEqual(kp.topla({}, K, AN, hata, s.PAZAR, s.CS)[:2], (0, 3)); self.assertEqual(len(q), 1); self.assertEqual(kp.topla({}, [dict(ayak=[dict(a('d'), t=(AN + timedelta(hours=1)).isoformat()[:19])])], AN, hata, s.PAZAR, s.CS), (0, 0, None))
-        T_ = lambda n, net: dict(verilen=n, biten=n, kazanan=5, tutar=1, net=net, bek=0, bekk=4.); r = kp.karar({'tek': T_(99, -9), 'guvenli': T_(100, -9), 'dengeli': T_(130, 9), 'guvenli-eski': T_(200, -9), 'kiyas': T_(200, -9)}, s.TUR); self.assertEqual({k: x['durum'] for k, x in r.items()}, dict(tek='bekle', guvenli='zarar', dengeli='surer'))
+        T_ = lambda n, net: dict(verilen=n, biten=n, kazanan=5, tutar=1, net=net, bek=0, bekk=4.); r = kp.karar({'tek': T_(99, -9), 'guvenli': T_(100, -9), 'dengeli': T_(130, 9), 'guvenli-2-eski': T_(200, -9), 'kiyas': T_(200, -9)}, s.TUR); self.assertEqual({k: x['durum'] for k, x in r.items()}, dict(tek='bekle', guvenli='zarar', dengeli='surer'))
+        E_ = [dict(tur='guvenli', ayak=[a('a'), a('b')]), dict(tur='guvenli', ayak=[a('a')])]; z = kp.ozet(E_, {'a': {'101': .7}, 'b': {'101': .5}}, s.TUR); self.assertEqual((z['guvenli']['n'], z['guvenli-2-eski']['n'], z['hepsi']['n']), (1, 2, 2))      # eski ikili yeni tek macin satirina karismaz
 
     def test_toto_kupon_hesabi(self):
         """Kupon secimi ve tutma ihtimali, butun birlesimleri tek tek deneyen ayri hesapla ayni."""
@@ -303,7 +304,7 @@ class T(unittest.TestCase):
 
     def test_en_yuksek_ihtimal(self):
         M = [mac(i, 3 + i/10, [se('101', .70, 1.30), se('101902', .82 - i/100, 1.10)] if i < 3 else [se('1010', .70, 1.30)] if i < 6 else [se('1013', .81, 1.10), se('104', .80, 1.11)]) for i in range(12)]
-        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'guvenli'); self.assertGreaterEqual(min(a['p'] for a in k['ayak']), .79); self.assertEqual(k['kural'], 6)
+        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'tek'); self.assertEqual(k['ayak'][0]['p'], .82); self.assertEqual(k['kural'], 7)
         K, *_ = ver([mac(i, 3 + 11*i, [se('101902', .50, 1.9), se('1010', .45, 1.9)]) for i in range(8)]); self.assertIn('sistem1', [k['tur'] for k in K]); self.assertFalse([a for k in K for a in k['ayak'] if a['k'] in s.CS])      # sistem kuponuna cifte sans girmez
 
     def test_zayif_gunde_kupon_yok(self):
@@ -429,8 +430,10 @@ class T(unittest.TestCase):
         self.assertEqual(s.dene(dr, 'a', f), 5); self.assertEqual((dr['a']['ok'], dr['a']['deneme']), (True, 2))
 
     def test_karne_eski_kural_ayri(self):
-        K, *_ = ver(); e = copy.deepcopy(next(k for k in K if k['tur'] == 'dengeli')); e.update(id='eski', tur='guvenli'); S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; T_ = s.karne(K + [e], S)[1]['tur']      # eski kuralda gunluk uclu 3 macliydi
-        self.assertEqual((T_['guvenli']['verilen'], T_['guvenli-eski']['verilen'], T_['dengeli']['verilen']), (1, 1, 1)); self.assertNotIn('dengeli-eski', T_); self.assertEqual(sum(x['verilen'] for x in T_.values()), len(K) + 1)
+        K, *_ = ver(); E_ = []
+        for t, n in (('guvenli', 3), ('guvenli', 2), ('dengeli', 4), ('dengeli', 3)): e = copy.deepcopy(next(k for k in K if k['tur'] == 'kombo')); e.update(id=f'{t}{n}', tur=t, ayak=e['ayak'][:n], k=n); E_.append(e)
+        S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; T_ = s.karne(K + E_, S)[1]['tur']      # eski kurallarin cok macli gunluk kuponlari yeni tek maclarla toplanmaz
+        self.assertEqual({t: x['verilen'] for t, x in T_.items() if t[:7] in ('guvenli', 'dengeli')}, {'guvenli': 1, 'dengeli': 1, 'guvenli-3-eski': 1, 'guvenli-2-eski': 1, 'dengeli-4-eski': 1, 'dengeli-3-eski': 1}); self.assertEqual(sum(x['verilen'] for x in T_.values()), len(K) + 4)
 
     def test_karne_tekrar_saymaz(self):
         K, *_ = ver(); S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; E, r = s.karne(K, S); self.assertEqual(r['mac'], len({a['mac'] for k in K if k['tur'] != 'kiyas' for a in k['ayak']})); self.assertTrue(all(e['durum'] != 'acik' for e in E.values()))

@@ -8,13 +8,18 @@ R = Path(__file__).resolve().parent.parent; DUSUS = -.02; EN_COK = 12
 def para(x): return f'{x:+,.0f} TL'.replace(',', '.') if round(x) else '0 TL'
 
 
+def ad(V, k):
+    """Kural 7'den once verilen gunluk ikili ve uclu kendi adiyla yazilir."""
+    return (k['tur'] in ('guvenli', 'dengeli') and {2: 'Günlük ikili', 3: 'Günlük üçlü', 4: 'Günlük dörtlü'}.get(len(k['ayak']))) or V['tur'].get(k['tur'], {}).get('ad', k['tur'])
+
+
 def sonuclar(V):
     """Bu calismada sonuclanan sanal kuponlar; kiyas kuponu yazilmaz."""
     L = [k for k in V['kupon'] if k['id'] in set(V.get('biten') or ()) and k['tur'] != 'kiyas' and k['sonuc'] and k['sonuc']['durum'] != 'acik']; y = []
     if not L: return y
     y.append(f"{len(L)} sanal kupon sonuçlandı, toplam {para(sum(k['sonuc']['net'] for k in L))}:")
     for k in L[:EN_COK]:
-        x = k['sonuc']; s = f"{ {'kazandi': '✅', 'kismi': '➖'}.get(x['durum'], '❌')} {V['tur'].get(k['tur'], {}).get('ad', k['tur'])} ({k['gun'][8:10]}.{k['gun'][5:7]}): { {'kazandi': 'tuttu', 'kismi': 'bir kısmı döndü'}.get(x['durum'], 'yattı')}, {para(x['net'])}"
+        x = k['sonuc']; s = f"{ {'kazandi': '✅', 'kismi': '➖'}.get(x['durum'], '❌')} {ad(V, k)} ({k['gun'][8:10]}.{k['gun'][5:7]}): { {'kazandi': 'tuttu', 'kismi': 'bir kısmı döndü'}.get(x['durum'], 'yattı')}, {para(x['net'])}"
         yatan = [f"{a['ev']} - {a['dep']} ({a['ad']}{', skor ' + '-'.join(map(str, V['skor'][a['mac']][:2])) if a['mac'] in V['skor'] else ''})" for a, r in zip(k['ayak'], x['ayak']) if r is False]
         y.append(s + (f". Yatan: {'; '.join(yatan[:3])}" + (f' ve {len(yatan) - 3} maç daha' if len(yatan) > 3 else '') if yatan else ''))
     if len(L) > EN_COK: y.append(f've {len(L) - EN_COK} kupon daha, hepsi panelde')

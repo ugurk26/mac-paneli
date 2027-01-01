@@ -22,14 +22,14 @@ PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'K
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
 CS = {'101902': ('ÇŞ 1X', 0, 1), '101903': ('ÇŞ 12', 0, 2), '101904': ('ÇŞ X2', 1, 2)}      # cifte sans: ihtimali Pinnacle mac sonucundan toplanir
 ISABET = ('tek', 'guvenli', 'dengeli', 'kombo')               # en yuksek ihtimali secen turler; cifte sans yalniz bunlarda kullanilir
-KURAL = 6                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026)
+KURAL = 7                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026); 7 = gunluk ikili ve uclu yerine 1,20 ve 1,35 civari tek mac (1 Ocak 2027)
 EN_AZ_TUTAR = 100                                             # iddaa: kolon 1 TL, en dusuk kupon 100 TL
 UFUK_GUN = 4; HAREKET_SINIRI = -.02; TAZE_SAAT = 26; HEDEF_MAC = 200
 # tur: (ad, mac sayisi, sistem k, kural, risk)   kural: p araligi, iddaa orani araligi, ayni gun mu
 TUR = {
     'tek': dict(ad='Günün tek maçı', n=1, k=1, p=(.70, 1), o=(1.05, 99), gun=True, risk='düşük'),
-    'guvenli': dict(ad='Günlük ikili', n=2, k=2, p=(.72, 1), o=(1.05, 99), gun=True, risk='orta'),
-    'dengeli': dict(ad='Günlük üçlü', n=3, k=3, p=(.68, 1), o=(1.05, 99), gun=True, risk='orta'),
+    'guvenli': dict(ad='Tek maç 1,20', n=1, k=1, p=(.70, 1), o=(1.18, 1.27), gun=True, risk='orta'),
+    'dengeli': dict(ad='Tek maç 1,35', n=1, k=1, p=(.62, 1), o=(1.32, 1.45), gun=True, risk='orta'),
     'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.05, 99), gun=False, risk='yüksek'),
     'yuksek': dict(ad='Yüksek oran', n=5, k=5, p=(.45, .65), o=(1.3, 99), gun=False, risk='yüksek'),
     'sistem1': dict(ad='Sistem 1', n=4, k=2, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
@@ -323,10 +323,10 @@ def son_kontrol(son, K, S, an, izin, getir=None):
 
 # ---------- 6) Karne
 def karne(K, S):
-    """Tur basina sanal sonuc. Mac sayisi bugunku kuraldan farkli olan eski kuponlar ayri satirda (tur-eski) durur."""
+    """Tur basina sanal sonuc. Mac sayisi bugunku kuraldan farkli olan eski kuponlar mac sayisina gore ayri satirda durur: guvenli-2-eski."""
     E = {k['id']: degerlendir(k, S) for k in K}; T = {}; ayak = {}
     for k in K:
-        e = E[k['id']]; x = T.setdefault(k['tur'] + '-eski'*(len(k['ayak']) != TUR[k['tur']]['n']), dict(verilen=0, biten=0, kazanan=0, tutar=0, net=0, bek=0, bekk=0))
+        e = E[k['id']]; x = T.setdefault(k['tur'] + f"-{len(k['ayak'])}-eski"*(len(k['ayak']) != TUR[k['tur']]['n']), dict(verilen=0, biten=0, kazanan=0, tutar=0, net=0, bek=0, bekk=0))
         x['verilen'] += 1
         if e['durum'] != 'acik': x['biten'] += 1; x['kazanan'] += e['durum'] == 'kazandi'; x['tutar'] += k['hesap']['tutar']; x['net'] = round(x['net'] + e['net'], 2); x['bek'] = round(x['bek'] + k['hesap']['bek']*k['hesap']['tutar'], 2); x['bekk'] = round(x['bekk'] + k['hesap']['p_kar'], 4)
         if k['tur'] != 'kiyas':
@@ -474,7 +474,7 @@ def main(onbellek=False, son=False):
         return None, f"{len(To['acik'])} açık liste, {sum(r['kesin'] for r in To['acik'])} kesin kupon" if To['acik'] else 'açık liste yok'
     dene(dr, 'Toto', f_toto)
     E, Kr = dene(dr, 'Karne', lambda: ((x := karne(K, S)), f"{x[1]['mac']} sonuçlanan maç")) or ({}, dict(tur={}, kal=[], mac=0, hedef=HEDEF_MAC))
-    Kr['kap'] = kapanis.ozet(K, KP); Kr['karar'] = kapanis.karar(Kr['tur'], TUR)
+    Kr['kap'] = kapanis.ozet(K, KP, TUR); Kr['karar'] = kapanis.karar(Kr['tur'], TUR)
     kt = dene(dr, 'Kota', lambda: ((k := kota()), f'{k[0]}/{k[1]} istek kullanıldı')) or kt; u = muhafiz(dr, v, K, S, kt, datetime.now(UTC), bekleyen, kapi)
     adi = {a['mac']: f"{a['ev']} - {a['dep']}" for k in K for a in k['ayak']}; u += [dict(d='sari', m=f'{adi[i]} maçının {x}') for i, x in sorun]
     if acik_skor[1]: u.append(dict(d='sari', m=acik_skor[1]))
