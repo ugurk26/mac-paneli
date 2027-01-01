@@ -59,4 +59,4 @@ def ozet(K, KP, TUR=None):
 
 def karar(T, TUR, hedef=100):
     """Karar gunu: tur basina hedef kadar sonuc birikmeden hukum verilmez. Yalniz bilgi; kupon turunu durdurmak kullanicinin karari. Eski kuralin (tur-N-eski) kuponlari sayilmaz."""
-    return {t: dict(n=x['biten'], hedef=hedef*max(1, x['biten']//hedef), tuttu=x['kazanan'], bek=round(x.get('bekk', 0), 1), net=x['net'], durum='bekle' if x['biten'] < hedef else 'zarar' if x['net'] < 0 else 'surer') for t, x in T.items() if t in TUR and t != 'kiyas'}
+    return {t: dict(n=x['biten'], hedef=hedef*max(1, x['biten']//hedef), tuttu=x['kazanan'], bek=round(x.get('bekk', 0), 1), net=x['net'], durum='bekle' if x['biten'] < hedef else 'zarar' if x['net'] < 0 else 'surer') for t, x in T.items() if t in TUR and t != 'kiyas' and not TUR[t].get('kapali')}

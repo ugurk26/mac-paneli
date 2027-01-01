@@ -1,10 +1,12 @@
 """Toto ajani: Spor Toto'nun 15 maclik haftalik listesine uc boy kupon onerir. Kupon oynamaz, hesaba girmez; iddaa kuponlarina karismaz.
 Liste, sonuc ve ikramiye: Spor Toto'nun herkese acik sayfasinin kullandigi adres (giris ve anahtar istemez). Kalabalik yuzdeleri: sportotokazan.com ana sayfasi (acik, robots.txt izinli), calisma basina en cok 1 okuma.
 Ihtimal sirasi: Pinnacle > takim gucu ile kalabaligin ortalamasi > biri yoksa digeri > bilgi yok. Kupon hesabi Gol Pusulasi'ndan (kaba kuvvetle denetlenmis).
+Her boy PARCA kucuk kupona bolunur: ayni kolon sayisiyla birbirinin kacirdigini tamamlarlar, amac en az birinin 12+ bilmesi (1 Ocak 2027, src/arastirma-1ocak/toto_parca.py).
 Olcum (31 Aralik 2026): takim gucu 1.031 macta hata 0,974 (sabit oran 1,068). Kalabalikla ortak 72 macta aralarinda guvenilir fark yok."""
 import http.client, json, math, re, time, urllib.request
 from datetime import datetime, timedelta, timezone
 from html import unescape
+from itertools import combinations
 from pathlib import Path
 import numpy as np
 import lig, skor
@@ -12,6 +14,7 @@ import lig, skor
 API = 'https://webapi.sportoto.gov.tr/api/'; KALABALIK = 'https://sportotokazan.com/'; IST = timezone(timedelta(hours=3))
 KOLON_TL, VERGI_ALT = 10, 66935      # kolon ucreti ve vergisiz ikramiye siniri: acik kaynaktan, resmi tablodan dogrulanmadi
 BOY = {'kucuk': ('Küçük', 32), 'orta': ('Orta', 144), 'buyuk': ('Büyük', 576)}      # en cok kolon sayisi
+PARCA = 4          # her boy kac kucuk kupona bolunur
 KESIN = 30         # kupon, kapanisa en cok bu kadar saat kala kesinlesir; o ana kadar taslaktir
 BOS_SINIR = 3      # hakkinda hic bilgimiz olmayan mac bundan coksa o hafta kupon verilmez
 FARK_SINIR = 15    # kalabalik ile Pinnacle arasi ortalama fark (puan) bundan buyukse kaynak bozuk sayilir
@@ -130,6 +133,57 @@ def olc(P, L):
     d = dagilim([float(np.asarray(P)[j][list(k)].sum()) for j, k in enumerate(L)]); return dict(kolon=math.prod(len(k) for k in L), p15=float(d[15]), p14=float(d[14:].sum()), p13=float(d[13:].sum()), p12=float(d[12:].sum()), ort=float((d*np.arange(16)).sum()))
 
 
+ALT = ((0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)); _N = np.array([len(a) for a in ALT]); _IC = np.array([[i in a for i in range(3)] for a in ALT], np.float32)      # bir macin 7 isaret secenegi
+
+
+def orne(P, n, tohum):
+    """n hayali hafta: her macin sonucu kendi ihtimaliyle cekilir. Tohum sabit: ayni ihtimal hep ayni kuponu verir."""
+    return (np.random.default_rng(tohum).random((n, 15))[:, :, None] > np.asarray(P, float).cumsum(1)[None, :, :2]).sum(2)
+
+
+def _kutu(C, en, bas, yasak, K):
+    """C: (15 mac, 7 isaret, hayali hafta) tuttu mu. K ve ustunu en cok haftada bilen kupon; her adimda iki macin isareti birlikte degisir, iyilesme bitince durur."""
+    b = list(bas)
+    for _ in range(40):
+        say = sum(C[j, b[j]] for j in range(15)); en_iyi = int((say >= K).sum()); adim = None; top = int(np.prod(_N[b]))
+        for x in range(15):
+            for y in range(x + 1, 15):
+                izin = (_N[:, None]*_N[None]*(top//(_N[b[x]]*_N[b[y]])) <= en) & ~yasak[x][:, None] & ~yasak[y][None]; t = say - C[x, b[x]] - C[y, b[y]]; m1, m2 = np.flatnonzero(t == K - 1), np.flatnonzero(t == K - 2)
+                A, B = C[x][:, m1], C[y][:, m1]; v = np.where(izin, (t >= K).sum() + A.sum(1)[:, None] + B.sum(1)[None] - A @ B.T + C[x][:, m2] @ C[y][:, m2].T, -1); i = int(v.argmax())
+                if round(float(v.flat[i])) > en_iyi: en_iyi = round(float(v.flat[i])); adim = (x, y, *divmod(i, 7))
+        if not adim: return b
+        x, y, i, j = adim; b[x], b[y] = i, j
+
+
+def parcala(P, en, tekyok=(), adet=PARCA, K=12, n=5000):
+    """en kolonu 'adet' kucuk kupona boler. Her yeni kupon, oncekilerin K bilemedigi hayali haftalara gore secilir."""
+    tekyok = dict(tekyok); C = _IC[:, orne(P, n, 0).T].transpose(1, 0, 2); yasak = np.array([[len(a) == 1 and a[0] in tekyok.get(j, ()) for a in ALT] for j in range(15)]); ilk = sec(P, en//adet, tekyok)
+    if not ilk: return None
+    bas = [ALT.index(tuple(k)) for k in ilk]; L = []
+    for _ in range(adet): b = _kutu(C, en//adet, bas, yasak, K); L.append(b); C = C[:, :, sum(C[j, b[j]] for j in range(15)) < K]
+    return [[ALT[x] for x in b] for b in L]
+
+
+def olc_hepsi(P, L):
+    """Kuponlarin EN IYISI icin 12+..15 ihtimali. 15 kesin hesap; digerleri secimde kullanilmayan 200 bin hayali haftadan."""
+    P = np.asarray(P, float); S = orne(P, 200_000, 1); M = [[np.isin(range(3), k) for k in b] for b in L]; h = np.max([sum(m[j][S[:, j]].astype(np.int8) for j in range(15)) for m in M], 0); p15 = 0.
+    for r in range(1, len(L) + 1):
+        for c in combinations(M, r): p15 -= (-1)**r*math.prod(float(P[j][np.logical_and.reduce([m[j] for m in c])].sum()) for j in range(15))
+    return dict(kolon=sum(math.prod(len(k) for k in b) for b in L), p15=p15, p14=float((h >= 14).mean()), p13=float((h >= 13).mean()), p12=float((h >= 12).mean()), ort=float(h.mean()))
+
+
+def parcalar(c):
+    """Kayitli kuponun kucuk kuponlari. 1 Ocak 2027'den once kilitlenenlerde tek kupon vardir (s)."""
+    return [[coz_isaret(s) for s in b] for b in (c['l'] if 'l' in c else [c['s']])]
+
+
+def tutan_hepsi(L, S):
+    d = {}
+    for b in L:
+        for n, c in tutan(b, S).items(): d[n] = d.get(n, 0) + c
+    return dict(sorted(d.items(), reverse=True))
+
+
 def tutan(L, S):
     """Sistem kuponunun kac kolonu kac bildi: {15: 1, 14: 6, ...} (12 ve ustu). S: gercek sonuclar."""
     d = {0: 1}
@@ -183,13 +237,15 @@ def tahta(L, pin, ars, haber, alindi, K, acik=()):
     return C
 
 
-def kuponla(T):
-    """Uc boy kupon ya da neden verilmedigi."""
+def kuponla(T, eski=None):
+    """Uc boy kupon ya da neden verilmedigi. eski: haftanin onceki taslagi; ihtimaller degismediyse yeniden hesaplanmaz."""
+    ayni = lambda M: [(x['e'], x['d'], x['p'], x.get('uy')) for x in M]
+    if eski and eski.get('kupon') and all('l' in c for c in eski['kupon'].values()) and ayni(eski['mac']) == ayni(T): return eski['kupon'], None
     n = sum(x['ky'] == 'yok' for x in T)
     if len(T) != 15: return None, 'Liste 15 maç değil.'
     if n > BOS_SINIR: return None, f'{n} maç hakkında elimizde bilgi yok. Bu hafta kupon vermiyorum.'
     P = [x['p'] for x in T]; y = {j: {ISARET.index(s) for s in x['uy']} for j, x in enumerate(T) if isinstance(x.get('uy'), list)}; C = {}
-    for b, (_, en) in BOY.items(): L = sec(P, en, y); C[b] = dict(s=[yaz_isaret(k) for k in L], **{k: v if k == 'kolon' else round(v, 6) for k, v in olc(P, L).items()})
+    for b, (_, en) in BOY.items(): L = parcala(P, en, y); C[b] = dict(l=[[yaz_isaret(k) for k in x] for x in L], **{k: v if k == 'kolon' else round(v, 6) for k, v in olc_hepsi(P, L).items()})
     return C, None
 
 
@@ -211,7 +267,7 @@ def guncelle(T, pin, ars, haber, alindi, an, acik=(), ac=None, ara=1.2):
         try:
             L = mac_oku(al(f"GameMatch/GetGameMatches/?gameRoundId={int(r['id'])}", sor)); kap = ist(r['roundCloseDate'])
             Q = K or [(x['e'], x['d'], np.array(x['k'])) for x in T.get(str(r['id']), {}).get('mac', []) if 'k' in x]      # sayfa acilmadiysa son bilinen yuzdeler
-            B = tahta(L, pin, ars, haber, alindi, Q, acik); C, neden = kuponla(B)
+            B = tahta(L, pin, ars, haber, alindi, Q, acik); C, neden = kuponla(B, T.get(str(r['id'])))
             T[str(r['id'])] = dict(ad=str(r['name'])[:40], kapanis=kap.isoformat(), an=an.isoformat(timespec='seconds'), mac=B, kupon=C, neden=neden, kesin=bool(C) and kap - an <= timedelta(hours=KESIN))
         except HATA as h: H.append(f'Bir hafta okunamadı ({type(h).__name__})')
     for i, r in list(T.items()):
@@ -242,7 +298,7 @@ def ozet(T, an, hata=None):
     for i, r in T.items():
         r = dict(r, id=i)
         if r['kupon'] and all(x['s'] is not None for x in r['mac']) and not r.get('fark'):
-            S = [x['s'] for x in r['mac']]; r['bilen'] = {b: tutan([coz_isaret(s) for s in c['s']], S) for b, c in r['kupon'].items()}
+            S = [x['s'] for x in r['mac']]; r['bilen'] = {b: tutan_hepsi(parcalar(c), S) for b, c in r['kupon'].items()}; r['dogru'] = {b: [sum(s in k for k, s in zip(x, S)) for x in parcalar(c)] for b, c in r['kupon'].items()}
             if r.get('odul'): r['kaz'] = {b: kazanc(x, r['odul']) for b, x in r['bilen'].items()}
         (A if datetime.fromisoformat(r['kapanis']) > an else G).append(r)
     A.sort(key=lambda x: x['kapanis']); G.sort(key=lambda x: x['kapanis'], reverse=True)

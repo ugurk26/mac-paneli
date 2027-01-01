@@ -21,21 +21,24 @@ YEDEK = 10                                                    # bosa giden istek
 PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'KG var', '105': 'KG yok'}, '108': {'108': '1,5 üst', '109': '1,5 alt'},
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
 CS = {'101902': ('ÇŞ 1X', 0, 1), '101903': ('ÇŞ 12', 0, 2), '101904': ('ÇŞ X2', 1, 2)}      # cifte sans: ihtimali Pinnacle mac sonucundan toplanir
-ISABET = ('tek', 'guvenli', 'dengeli', 'kombo')               # en yuksek ihtimali secen turler; cifte sans yalniz bunlarda kullanilir
-KURAL = 7                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026); 7 = gunluk ikili ve uclu yerine 1,20 ve 1,35 civari tek mac (1 Ocak 2027)
+ISABET = ('tek', 'guvenli', 'dengeli', 't160', 't200', 'sis4', 'kombo')       # en yuksek ihtimali secen turler; cifte sans yalniz bunlarda kullanilir
+KURAL = 9                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026); 7 = gunluk ikili ve uclu yerine 1,20 ve 1,35 civari tek mac (1 Ocak 2027); 8 = kombo, yuksek oran ve sistem yerine 1,60 ve 2,00 civari tek mac (1 Ocak 2027); 9 = dusuk oranli dortlu sistem eklendi (1 Ocak 2027)
 EN_AZ_TUTAR = 100                                             # iddaa: kolon 1 TL, en dusuk kupon 100 TL
 UFUK_GUN = 4; HAREKET_SINIRI = -.02; TAZE_SAAT = 26; HEDEF_MAC = 200
-# tur: (ad, mac sayisi, sistem k, kural, risk)   kural: p araligi, iddaa orani araligi, ayni gun mu
+# tur: (ad, mac sayisi, sistem k, kural, risk)   kural: p araligi, iddaa orani araligi, ayni gun mu. kapali: yeni kupon verilmez, verilmis olanlar sonuclanir ve karnede kalir
 TUR = {
     'tek': dict(ad='Günün tek maçı', n=1, k=1, p=(.70, 1), o=(1.05, 99), gun=True, risk='düşük'),
     'guvenli': dict(ad='Tek maç 1,20', n=1, k=1, p=(.70, 1), o=(1.18, 1.27), gun=True, risk='orta'),
     'dengeli': dict(ad='Tek maç 1,35', n=1, k=1, p=(.62, 1), o=(1.32, 1.45), gun=True, risk='orta'),
-    'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.05, 99), gun=False, risk='yüksek'),
-    'yuksek': dict(ad='Yüksek oran', n=5, k=5, p=(.45, .65), o=(1.3, 99), gun=False, risk='yüksek'),
-    'sistem1': dict(ad='Sistem 1', n=4, k=2, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
-    'sistem2': dict(ad='Sistem 2', n=4, k=3, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
-    'sistem3': dict(ad='Sistem 3', n=5, k=3, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek'),
-    'kiyas': dict(ad='Kıyas kuponu', n=2, k=2, p=None, o=(1.05, 99), gun=True, risk='kıyas')}
+    't160': dict(ad='Tek maç 1,60', n=1, k=1, p=(.48, 1), o=(1.55, 1.75), gun=True, risk='orta'),
+    't200': dict(ad='Tek maç 2,00', n=1, k=1, p=(.38, 1), o=(1.90, 2.20), gun=True, risk='yüksek'),
+    'kiyas': dict(ad='Kıyas kuponu', n=2, k=2, p=None, o=(1.05, 99), gun=True, risk='kıyas'),
+    'sis4': dict(ad='Dörtlü sistem', n=4, k=2, p=(.50, 1), o=(1.43, 1.65), gun=False, risk='yüksek'),      # alt sinir 1,43: 4 mactan 3'u tutunca odeme yatirilani gecer (3*1,43^2/6 > 1)
+    'kombo': dict(ad='Çok günlü kombo', n=4, k=4, p=(.72, 1), o=(1.05, 99), gun=False, risk='yüksek', kapali=True),
+    'yuksek': dict(ad='Yüksek oran', n=5, k=5, p=(.45, .65), o=(1.3, 99), gun=False, risk='yüksek', kapali=True),
+    'sistem1': dict(ad='Sistem 1', n=4, k=2, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek', kapali=True),
+    'sistem2': dict(ad='Sistem 2', n=4, k=3, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek', kapali=True),
+    'sistem3': dict(ad='Sistem 3', n=5, k=3, p=(0, 1), o=(1.80, 2.50), gun=False, risk='yüksek', kapali=True)}
 
 
 def oku(ad, yoksa):
@@ -216,10 +219,10 @@ def not_ver(tur, ayak, alindi, an):
 def kupon(A, K, acik, alindi, an):
     """Yeni kuponlari listeye ekler; verilmis kupona dokunmaz. Cok gunlu turlerde onceki sonuclanmadan yenisi verilmez."""
     g = sorted({gun(m['t']) for m in A if m['sec'] and an + timedelta(minutes=20) <= zaman(m['t'])}); yeni = []; bos = {}
-    if not g: return yeni, {t: 'Yaklaşan maç yok' for t in TUR}
+    if not g: return yeni, {t: 'Yaklaşan maç yok' for t, T in TUR.items() if not T.get('kapali')}
     hedef = g[0]; kullan = {}
     for t, T in TUR.items():
-        if any(k['tur'] == t and (k['gun'] == hedef if T['gun'] else k['id'] in acik) for k in K): continue
+        if T.get('kapali') or any(k['tur'] == t and (k['gun'] == hedef if T['gun'] else k['id'] in acik) for k in K): continue
         y = sec(t, A, an, hedef, {} if t == 'tek' else kullan)
         if y is None: bos[t] = 'Kurala uyan yeterli maç yok'; continue
         for m, s in y:
@@ -487,7 +490,7 @@ def main(onbellek=False, son=False):
     u += [dict(d='sari', m=f"Karar günü: {TUR[t]['ad']} {x['n']} sonuçta zararda. Sürdürüp sürdürmemek senin kararın") for t, x in Kr['karar'].items() if x['durum'] == 'zarar']
     if (Y := sorted((R/'yedek').glob('kayit-*.enc'))) and Y[-1].name[6:16] < gun((an - timedelta(days=2)).isoformat()): u.append(dict(d='sari', m=f'Günlük yedek alınamıyor, son yedek {Y[-1].name[14:16]}.{Y[-1].name[11:13]}'))
     if mac_yok: u.append(dict(d='sari', m='iddaa yaklaşan maç göstermiyor; lig arası olabilir'))
-    yaz(R/'panel/veri.js', 'window.VERI=' + json.dumps(dict(uretildi=datetime.now(UTC).isoformat(timespec='seconds'), calisma='son' if son else 'tam', alindi=v and v['alindi'], tazeSaat=TAZE_SAAT, lig=LIG, tur={t: {x: T[x] for x in ('ad', 'n', 'k', 'risk', 'gun')} for t, T in TUR.items()},
+    yaz(R/'panel/veri.js', 'window.VERI=' + json.dumps(dict(uretildi=datetime.now(UTC).isoformat(timespec='seconds'), calisma='son' if son else 'tam', alindi=v and v['alindi'], tazeSaat=TAZE_SAAT, lig=LIG, tur={t: {**{x: T[x] for x in ('ad', 'n', 'k', 'risk', 'gun')}, 'kapali': T.get('kapali', False)} for t, T in TUR.items()},
         maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:2] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, biten=[i for i, x in E.items() if i in acikti and x['durum'] != 'acik'], bos=bos, son=Sn, karne=Kr, dg=Dg, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
     for a, x in dr.items(): print(f"{a:<8} {'TAMAM' if x['ok'] else 'HATA '} {x['mesaj']} ({x['sn']} sn)")
     for x in u: print('MUHAFIZ', x['d'], x['m'])
