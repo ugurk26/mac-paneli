@@ -95,6 +95,8 @@ def veri(onbellek=False):
         if len(o) < 2: return
         zaman(m['startTime']); r = dict(id=m['fixtureId'], lig=m['tournamentId'], t=m['startTime'][:19], ev=isim(m, 1), dep=isim(m, 2), oran=o)
         if not r['ev'] or not r['dep']: raise ValueError('takim adi yok')
+        no = str(m['bookmakerOdds']['iddaa'].get('bookmakerFixtureId') or '')      # iddaa.com'daki mac numarasi: yalniz paneldeki baglanti icin, secimi etkilemez
+        if no.isdigit(): r['no'] = no
         return r
     for g in GRUP:
         q = lambda b: al('odds-by-tournaments', taze=not onbellek, tournamentIds=g, bookmaker=b) or []
@@ -139,7 +141,7 @@ def analiz(v, hareket):
                 if k in i: ekle(k, S[k], float(q), i[k])
             if pz == '101':
                 for x in cifte(P, i, m['oran']['iddaa'].get('101902', {})): ekle(*x)
-        out.append({**{x: m[x] for x in ('id', 'lig', 't', 'ev', 'dep')}, 'sec': sec})
+        out.append({**{x: m[x] for x in ('id', 'lig', 't', 'ev', 'dep', 'no') if x in m}, 'sec': sec})
     return sorted(out, key=lambda m: (m['t'], m['id']))
 
 

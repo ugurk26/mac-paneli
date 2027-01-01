@@ -196,6 +196,7 @@ class T(unittest.TestCase):
                 (Path(t)/'takimlar.json').write_text(json.dumps({str(i): f'T{i}' for i in range(10)}), encoding='utf-8'); return s.veri()
         for boz in (lambda m: m.pop('startTime'), lambda m: m.update(startTime='x'), lambda m: m.pop('participant1Id'), lambda m: m.update(participant1Id=99), lambda m: m['bookmakerOdds']['iddaa'].update(markets=None), lambda m: m['bookmakerOdds']['iddaa']['markets']['101']['outcomes']['101'].pop('players')):
             v = ver_(1, boz); self.assertEqual((len(v['maclar']), v['atlanan']), (4, 1)); self.assertEqual(s.saglam(v, s.analiz(v, {})), [])
+        A0 = s.analiz(ver_(0, None), {}); v = ver_(2, lambda m: m['bookmakerOdds']['iddaa'].update(bookmakerFixtureId='34232' if m['fixtureId'] == 'm0' else 'x/y')); A = s.analiz(v, {}); self.assertEqual({m['id']: m.get('no') for m in A}, dict(m0='34232', m1=None, m2=None, m3=None, m4=None)); self.assertEqual([{x: y for x, y in m.items() if x != 'no'} for m in A], A0)      # iddaa mac numarasi yalniz panele gider, secimler ayni kalir
         v = ver_(3, lambda m: m.pop('startTime')); self.assertIn('okunamadı', ' '.join(s.saglam(v, s.analiz(v, {})))); self.assertEqual(ver_(0, None)['atlanan'], 0)      # cogu bozuksa kupon verilmez
 
     def test_lig(self):
