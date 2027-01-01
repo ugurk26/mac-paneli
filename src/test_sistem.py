@@ -83,13 +83,44 @@ class T(unittest.TestCase):
 
     def test_tuttu(self):
         for sk, d in (((3, 1), '101 104 108 1010 1012 101902 101903'), ((0, 0), '102 105 109 1011 1013 101902 101904'), ((0, 2), '103 105 108 1011 1013 101903 101904'), ((2, 1), '101 104 108 1010 1013 101902 101903')):
-            self.assertEqual({k for S in (*s.PAZAR.values(), s.CS) for k in S if s.tuttu(k, sk)}, set(d.split()), sk)
+            self.assertEqual({k for S in (*s.PAZAR.values(), s.CS) for k in S if k not in s.CIZGI and k not in s.IY and s.tuttu(k, sk)}, set(d.split()), sk)
+
+    def test_kural10_turler(self):
+        """Takim golu, yuksek gol cizgileri ve ilk yari: adi ne diyorsa o sayilir; her cizgide ust ve altin tam biri tutar."""
+        from itertools import product as carp
+        for h, a, hh, ha in carp(range(6), range(6), range(3), range(3)):
+            if hh > h or ha > a: continue
+            sk = [h, a, hh, ha]; say = dict(mac=h + a, ev=h, dep=a, iymac=hh + ha, iyev=hh, iydep=ha)
+            for k, (kim, c, ust) in s.CIZGI.items(): self.assertEqual(s.tuttu(k, sk), say[kim] > c if ust else say[kim] < c, (k, sk))
+            self.assertEqual([s.tuttu(k, sk) for k in ('10208', '10209', '10210', '10300', '10301')], [hh > ha, hh == ha, hh < ha, hh > 0 and ha > 0, hh == 0 or ha == 0])
+        ad = {k: x for S in s.PAZAR.values() for k, x in S.items()}; self.assertEqual([ad[k] for k in ('1015', '10226', '10241', '10258', '102221', '10209', '10301')], ['4,5 alt', 'Ev sahibi 1,5 üst', 'Deplasman 0,5 alt', 'İlk yarı 1,5 üst', 'İlk yarı deplasman 0,5 alt', 'İlk yarı sonucu X', 'İlk yarı KG yok'])
+        self.assertEqual(len(ad), sum(map(len, s.PAZAR.values()))); self.assertTrue(all(x.startswith('İlk yarı') == (k in s.IY) for k, x in ad.items())); self.assertEqual({s.grup(k) for k in s.IY}, {'ilkyari'}); self.assertEqual(s.grup('10226'), 'gol')
+        self.assertEqual({ders.aile(k) for k in s.IY}, {'İlk yarı'}); self.assertEqual([ders.aile(k) for k in ('10224', '10249', '1014', '1019', '101', '101904')], ['Takım golü', 'Takım golü', 'Gol üstü', 'Gol altı', 'Maç sonucu', 'Çifte şans'])
+        k = dict(k=1, ayak=[dict(mac='m', k='10259', o=1.3)], hesap=dict(tutar=100, misli=100)); self.assertEqual([s.degerlendir(k, dict(m=x))['durum'] for x in ([3, 1], [3, 1, 1, 0], [3, 1, 2, 0], 'iptal')], ['acik', 'kazandi', 'kaybetti', 'kismi'])      # ilk yari skoru yoksa sonuc uydurulmaz
+        self.assertEqual([ders.uzaklik(k, x, s.tuttu) for k, x in (('10259', [4, 1, 2, 1]), ('10226', [0, 2, 0, 0]), ('1014', [1, 1]), ('10300', [2, 2, 0, 0]))], [2, 2, 3, 2])
+
+    def test_kural10_secim(self):
+        """Yeni turler Pinnacle'dan olculur, kupona girer; eksik cizgi kullanilmaz."""
+        o = dict(pinnacle={'101': {'101': 1.5, '102': 4.4, '103': 6.8}, '10226': {'10226': 1.45, '10227': 2.80}, '10258': {'10258': 2.9}}, iddaa={'101': {'101': 1.32, '102': 4.0, '103': 5.4}, '10226': {'10226': 1.33, '10227': 2.4}, '10258': {'10258': 2.4, '10259': 1.3}})
+        x = {z['k']: z for z in s.analiz(dict(alindi=AN.isoformat(), maclar=[dict(id='x', lig=17, t='2026-12-26T12:00:00', ev='A', dep='B', oran=o)]), {})[0]['sec']}; self.assertAlmostEqual(x['10226']['p'] + x['10227']['p'], 1, 3); self.assertEqual(x['10226']['ad'], 'Ev sahibi 1,5 üst'); self.assertNotIn('10259', x)
+        K, *_ = ver([mac(1, 3, [se('101', .71, 1.19), se('10241', .78, 1.20)]), mac(2, 3, [se('10301', .80, 1.10)])]); self.assertEqual({k['tur']: k['ayak'][0]['k'] for k in K if k['tur'] in ('tek', 'guvenli')}, dict(tek='10301', guvenli='10241'))
+
+    def test_ilk_yari_skoru(self):
+        """Ilk yari skoru gol dakikalarindan okunur; olaylar skoru tutturmazsa yazilmaz ve mac yedek kaynaga kalir."""
+        g = lambda dk, t, **x: dict(scoringPlay=True, clock=dict(displayValue=dk), team=dict(id=t), **x); tk = [dict(homeAway='home', team=dict(id='1', displayName='Hull City')), dict(homeAway='away', team=dict(id='2', displayName='Leeds United'))]
+        f = lambda s_, *D: s.skor.ilk_yari(dict(competitors=tk, details=list(D)), s_)
+        self.assertEqual(f(['2', '1'], g("45'+3'", '1'), g("46'", '1'), g("12'", '2'), dict(yellowCard=True)), [1, 1]); self.assertEqual(f(['0', '0']), [0, 0]); self.assertEqual(f(['1', '0'], g("30'", '2', ownGoal=True)), [1, 0]); self.assertEqual(f(['1', '0'], g("30'", '1', ownGoal=True)), [1, 0])
+        self.assertIsNone(f(['2', '0'], g("30'", '1'))); self.assertIsNone(f(['1', '0'], dict(scoringPlay=True, team=dict(id='1')))); self.assertIsNone(s.skor.ilk_yari({}, ['1', '0']))
+        e = lambda *D: dict(id='9', date='2026-12-25T05:00Z', status=dict(type=dict(name='STATUS_FULL_TIME', completed=True)), competitions=[dict(details=list(D), competitors=[dict(tk[0], score='2'), dict(tk[1], score='0')])]); a = lambda k: dict(mac='m', lig=17, t='2026-12-25T05:00:00', ev='Hull City', dep='Leeds United', k=k, p=.7, o=1.2); L = lambda *A: [dict(k=1, tur='tek', hesap=dict(tutar=100, misli=100), ayak=[x]) for x in A]
+        def yap(K, *D): S = {}; s.skor.isle(K, S, AN, lambda *z: [e(*D)], 0, IY=s.IY); return S
+        tam = (g("10'", '1'), g("70'", '1')); self.assertEqual(yap(L(a('10259')), *tam), {'m': [2, 0, 1, 0]}); self.assertEqual(yap(L(a('101')), *tam[:1]), {'m': [2, 0]}); self.assertEqual(yap(L(a('101'), a('10259'), a('101')), *tam[:1]), {})      # ayni macta biri ilk yari isterse eksik skor yazilmaz
+        V = dict(skor=dict(m=[2, 0, 1, 0], x='iptal')); self.assertEqual([bildir.skor_yaz(V, dict(mac=m, ad=ad)) for m, ad in (('m', 'İlk yarı 1,5 üst'), ('m', 'MS 2'), ('x', 'MS 2'), ('y', 'MS 2'))], [', skor 2-0, ilk yarı 1-0', ', skor 2-0', '', ''])
 
     def test_sonuc(self):
         K = [dict(k=1, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t=t, k='102', p=.5, o=2.) for m, t in (('a', '2026-12-25T05:00:00'), ('b', '2026-12-25T09:00:00'), ('c', '2026-12-20T09:00:00'), ('d', '2026-12-25T06:00:00'))])]; S = {}; q = []
         p = lambda a, b: dict(participant1Score=a, participant2Score=b)
         def g(i): q.append(i); return dict(scores=dict(periods=dict(p1=p(1, 0), p2=p(0, 1), fulltime=p(1, 1), result=p(2, 1)))) if i == 'a' else None
-        self.assertEqual(s.sonuc(K, S, AN, 9, g), (3, 1)); self.assertEqual(S, dict(a=[1, 1], c='iptal')); self.assertNotIn('b', q)     # b hala oynaniyor
+        self.assertEqual(s.sonuc(K, S, AN, 9, g), (3, 1)); self.assertEqual(S, dict(a=[1, 1, 1, 0], c='iptal')); self.assertNotIn('b', q)     # b hala oynaniyor; ilk yari skoru da yazilir
         self.assertEqual(s.sonuc(K, {}, AN, 1, g)[0], 1)
         q.clear(); t = '2026-12-25T05:00:00'; K = [dict(k=2, hesap=dict(tutar=100, misli=100), ayak=[dict(mac=m, t=t, k='103', p=p_, o=1.2) for m, p_ in (('z', .9), ('a', .6))])]; self.assertEqual(s.sonuc(K, {}, AN, 9, g)[0], 1); self.assertEqual(q, ['a'])      # once zayif secim; kupon yatti, 'z' icin hak harcanmaz
 
@@ -98,7 +129,7 @@ class T(unittest.TestCase):
         def g(i):
             if i == 'hata': raise RuntimeError('OddsPapi 400')
             return dict(scores=dict(periods=dict(p1=p(1, 0) if i != 'eksik' else {}, p2=p(0, 0), fulltime=p(2, 0) if i == 'celiski' else p(1, 0))))
-        S = {}; L = []; self.assertEqual(s.sonuc(K, S, AN, 9, g, L), (4, 3)); self.assertEqual(S, dict(iyi=[1, 0])); self.assertEqual([x[0] for x in L], ['celiski', 'eksik', 'hata'])
+        S = {}; L = []; self.assertEqual(s.sonuc(K, S, AN, 9, g, L), (4, 3)); self.assertEqual(S, dict(iyi=[1, 0, 1, 0])); self.assertEqual([x[0] for x in L], ['celiski', 'eksik', 'hata'])
         with self.assertRaises(RuntimeError): s.sonuc(K, {}, AN, 9, lambda i: g('hata'))      # her istek basarisizsa sorun geneldir
 
     def test_espn_skor(self):
@@ -333,7 +364,7 @@ class T(unittest.TestCase):
 
     def test_en_yuksek_ihtimal(self):
         M = [mac(i, 3 + i/10, [se('101', .70, 1.30), se('101902', .82 - i/100, 1.10)] if i < 3 else [se('1010', .70, 1.30)] if i < 6 else [se('1013', .81, 1.10), se('104', .80, 1.11)]) for i in range(12)]
-        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'tek'); self.assertEqual(k['ayak'][0]['p'], .82); self.assertEqual(k['kural'], 9)
+        K, *_ = ver(M); k = next(k for k in K if k['tur'] == 'tek'); self.assertEqual(k['ayak'][0]['p'], .82); self.assertEqual(k['kural'], 10)
         K, *_ = ver([mac(i, 3 + 11*i, [se('101902', .50, 1.9), se('1010', .45, 1.9)]) for i in range(8)], True); self.assertIn('sistem1', [k['tur'] for k in K]); self.assertFalse([a for k in K for a in k['ayak'] if a['k'] in s.CS and k['tur'] not in s.ISABET])      # sistem kuponuna cifte sans girmez
 
     def test_zayif_gunde_kupon_yok(self):
@@ -427,7 +458,7 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(s, 'R', Path(t)), mock.patch.object(s, 'D', Path(t)/'d'), mock.patch.object(s, 'al', lambda uc, **z: []), mock.patch.object(s.skor, 'al', mock.Mock(side_effect=OSError())), mock.patch.object(s, 'kota', lambda: (10, 250)), mock.patch.object(s, 'datetime', Saat):
             def git(S): s.yaz(s.D/'sonuclar.json', S); s.main(); return json.loads((Path(t)/'panel/veri.js').read_text(encoding='utf-8')[12:-1])
             s.yaz(s.D/'kuponlar.json', K); s.yaz(s.D/'sonuclar.json', {})
-            with mock.patch.object(s.skor, 'isle', lambda K_, S, an, al: (S.update({'1': [2, 0], '2': [1, 1]}) or (2, set(), None)) if K_ and K_[0].get('id') == 'k0' else (0, set(), None)): s.main(); V = json.loads((Path(t)/'panel/veri.js').read_text(encoding='utf-8')[12:-1])
+            with mock.patch.object(s.skor, 'isle', lambda K_, S, an, al, **_: (S.update({'1': [2, 0], '2': [1, 1]}) or (2, set(), None)) if K_ and K_[0].get('id') == 'k0' else (0, set(), None)): s.main(); V = json.loads((Path(t)/'panel/veri.js').read_text(encoding='utf-8')[12:-1])
             self.assertEqual(V['biten'], ['k0', 'k1', 'k2']); m = bildir.metin(V, True).split('\n')
             self.assertEqual(m[-3:], ['2 sanal kupon sonuçlandı, toplam -80 TL:', '✅ Günün tek maçı (25.12): tuttu, +20 TL', '❌ Günlük ikili (25.12): yattı, -100 TL. Yatan: Ev2 - Dep2 (MS 1, skor 1-1)'])
             V = git({'1': [2, 0], '2': [1, 1]}); self.assertEqual((V['biten'], bildir.sonuclar(V)), ([], []))      # ayni sonuc ikinci kez yazilmaz

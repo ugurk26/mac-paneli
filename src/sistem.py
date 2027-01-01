@@ -20,9 +20,16 @@ SON_PAY = 25                                                  # son kontrol bu p
 YEDEK = 10                                                    # bosa giden istekler icin ay sonuna kadar saklanan pay
 PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'KG var', '105': 'KG yok'}, '108': {'108': '1,5 üst', '109': '1,5 alt'},
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
+# Kural 10 turleri. CIZGI: kod -> (kimin golu, sinir, ust mu); 'iy' ile baslayan yalniz ilk yariyi sayar. IY_ES: ilk yari bahsi -> ayni bahsin mac sonu kodu
+CIZGI = {str(b + 2*i + j): (kim, s + i, j == 0) for kim, b, n, s in (('mac', 1014, 3, 4.5), ('ev', 10224, 5, .5), ('dep', 10240, 5, .5), ('iymac', 10256, 3, .5), ('iyev', 102206, 2, .5), ('iydep', 102220, 2, .5)) for i in range(n) for j in (0, 1)}
+IY_ES = {'10208': '101', '10209': '102', '10210': '103', '10300': '104', '10301': '105'}
+IY = {*IY_ES, *(k for k, x in CIZGI.items() if x[0].startswith('iy'))}      # sonucu ilk yari skoru isteyen secimler
+KIM = dict(mac='', ev='Ev sahibi ', dep='Deplasman ', iymac='İlk yarı ', iyev='İlk yarı ev sahibi ', iydep='İlk yarı deplasman ')
+for _k, (_kim, _s, _ust) in CIZGI.items(): PAZAR.setdefault(_k if _ust else str(int(_k) - 1), {})[_k] = f"{KIM[_kim]}{str(_s).replace('.', ',')} {'üst' if _ust else 'alt'}"
+PAZAR |= {'10208': {'10208': 'İlk yarı sonucu 1', '10209': 'İlk yarı sonucu X', '10210': 'İlk yarı sonucu 2'}, '10300': {'10300': 'İlk yarı KG var', '10301': 'İlk yarı KG yok'}}
 CS = {'101902': ('ÇŞ 1X', 0, 1), '101903': ('ÇŞ 12', 0, 2), '101904': ('ÇŞ X2', 1, 2)}      # cifte sans: ihtimali Pinnacle mac sonucundan toplanir
 ISABET = ('tek', 'guvenli', 'dengeli', 't160', 't200', 'sis4', 'kombo')       # en yuksek ihtimali secen turler; cifte sans yalniz bunlarda kullanilir
-KURAL = 9                                                     # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026); 7 = gunluk ikili ve uclu yerine 1,20 ve 1,35 civari tek mac (1 Ocak 2027); 8 = kombo, yuksek oran ve sistem yerine 1,60 ve 2,00 civari tek mac (1 Ocak 2027); 9 = dusuk oranli dortlu sistem eklendi (1 Ocak 2027)
+KURAL = 10                                                    # kupon kurali surumu: 4 = en yuksek ihtimal + cifte sans (26 Aralik 2026); 5 = gunluk kuponlar birer mac kisaldi (28 Aralik 2026); 6 = en dusuk oran 1,05 (30 Aralik 2026); 7 = gunluk ikili ve uclu yerine 1,20 ve 1,35 civari tek mac (1 Ocak 2027); 8 = kombo, yuksek oran ve sistem yerine 1,60 ve 2,00 civari tek mac (1 Ocak 2027); 9 = dusuk oranli dortlu sistem eklendi (1 Ocak 2027); 10 = takim golu, 4,5 ve ustu gol ve ilk yari bahisleri adaylara eklendi (1 Ocak 2027)
 EN_AZ_TUTAR = 100                                             # iddaa: kolon 1 TL, en dusuk kupon 100 TL
 UFUK_GUN = 4; HAREKET_SINIRI = -.02; TAZE_SAAT = 26; HEDEF_MAC = 200
 # tur: (ad, mac sayisi, sistem k, kural, risk)   kural: p araligi, iddaa orani araligi, ayni gun mu. kapali: yeni kupon verilmez, verilmis olanlar sonuclanir ve karnede kalir
@@ -48,7 +55,7 @@ def oku(ad, yoksa):
 def yaz(f, v):
     """Once gecici dosyaya yazar, sonra yerine koyar: yarida kesilirse eski dosya bozulmaz."""
     f.parent.mkdir(parents=True, exist_ok=True); g = f.with_suffix('.gecici')
-    g.write_text(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1), encoding='utf-8'); g.replace(f)
+    g.write_text(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, separators=(',', ':')), encoding='utf-8'); g.replace(f)      # bosluksuz: kayit dosyasi her calismada depoya eklenir, kucuk kalsin
 
 
 def zaman(s): return datetime.fromisoformat(s[:19]).replace(tzinfo=UTC)
@@ -165,7 +172,7 @@ def hesap(p, o, k):
     return dict(kolon=K, misli=mis, tutar=tutar, enaz=round(mis*prod(en_az), 2), hepsi=round(hepsi, 2), p_oder=round(oder, 4), p_kar=round(kar, 4), bek=round(bek/tutar - 1, 4))
 
 
-def grup(k): return 'sonuc' if k in PAZAR['101'] or k in CS else 'kg' if k in PAZAR['104'] else 'gol'
+def grup(k): return 'ilkyari' if k in IY else 'sonuc' if k in PAZAR['101'] or k in CS else 'kg' if k in PAZAR['104'] else 'gol'
 
 
 def sec(tur, A, an, hedef, kullan):
@@ -237,9 +244,13 @@ def kupon(A, K, acik, alindi, an):
 
 # ---------- 4) Sonuc ajani
 def tuttu(k, s):
-    """s: [ev, dep] ya da 'iptal'. iptal: oran 1 sayilir."""
+    """s: [ev, dep] ya da [ev, dep, ilk yari ev, ilk yari dep] ya da 'iptal'. iptal: oran 1 sayilir. Ilk yari bahsinde ilk yari skoru yoksa None: sonuc bekler."""
     if s == 'iptal': return 'iptal'
-    h, a = s; t = h + a
+    if k in IY:
+        if len(s) < 4: return None
+        s = s[2:4]; k = IY_ES.get(k, k)
+    h, a = s[:2]; t = h + a
+    if k in CIZGI: kim, c, ust = CIZGI[k]; return ({'mac': t, 'ev': h, 'dep': a}[kim.removeprefix('iy')] > c) == ust
     return {'101': h > a, '102': h == a, '103': h < a, '104': h > 0 and a > 0, '105': not (h > 0 and a > 0), '108': t > 1, '109': t < 2, '1010': t > 2, '1011': t < 3, '1012': t > 3, '1013': t < 4, '101902': h >= a, '101903': h != a, '101904': h <= a}[k]
 
 
@@ -271,7 +282,7 @@ def sonuc(K, S, an, butce, getir=None, sorun=None, sorulan=None, suren=()):
             if 'p1' in p and 'p2' in p:
                 s = [int(p['p1'][f'participant{x}Score'] + p['p2'][f'participant{x}Score']) for x in '12']; f = p.get('fulltime')
                 if f and s != [f['participant1Score'], f['participant2Score']]: raise ValueError('devre toplamı ile maç sonu skoru uyuşmuyor')
-                S[i] = s
+                S[i] = s + [int(p['p1'][f'participant{x}Score']) for x in '12']
             elif an > zaman(t) + timedelta(days=3): S[i] = 'iptal'; sorun.append((i, 'skoru 3 gündür gelmedi, iptal sayıldı'))
             else: bekleyen += 1
         except BOZUK: bekleyen += 1; sorun.append((i, 'skoru okunamadı ya da çelişkili, bekletiliyor'))
@@ -396,7 +407,7 @@ def main(onbellek=False, son=False):
     acik_skor = [0, None]                                                # ESPN'den yazilan skor sayisi, ESPN sorunu
 
     def f_sonuc():
-        sorun.clear(); e, suren, acik_skor[1] = skor.isle(K, S, an, espn); acik_skor[0] += e; yaz(D/'sonuclar.json', S)      # yedek kaynak hata verse de yazilanlar kalir
+        sorun.clear(); e, suren, acik_skor[1] = skor.isle(K, S, an, espn, IY=IY); acik_skor[0] += e; yaz(D/'sonuclar.json', S)      # yedek kaynak hata verse de yazilanlar kalir
         n, b = sonuc(K, S, an, max(0, skor_b - len(sorulan)), sorun=sorun, sorulan=sorulan, suren=suren); return b, f"{acik_skor[0]} skor ESPN'den, {n} istek yedek kaynağa, {b} bekliyor"
     bekleyen = dene(dr, 'Sonuç', f_sonuc) or 0; yaz(D/'sonuclar.json', S)
 
@@ -433,8 +444,8 @@ def main(onbellek=False, son=False):
     def f_lig():
         TS['bekle'].update({m['id']: {x: m[x] for x in ('lig', 't', 'ev', 'dep')} for m in A or [] if m['id'] not in TS['skor']})
         y = {}; skor.isle([dict(ayak=[dict(mac=i, **m) for i, m in TS['bekle'].items()])], y, an, espn)
-        TS['skor'].update({i: [*x, TS['bekle'].pop(i)['t'][:10]] for i, x in y.items()})
-        TS['bekle'] = {i: m for i, m in TS['bekle'].items() if zaman(m['t']) > an - skor.GERI}; TS['skor'] = {i: x for i, x in TS['skor'].items() if x[2] > (an - timedelta(days=45)).date().isoformat()}; yaz(D/'tumskor.json', TS)
+        TS['skor'].update({i: [*x, TS['bekle'].pop(i)['t'][:10]] for i, x in y.items()})      # [ev, dep, (ilk yari ev, dep,) gun]
+        TS['bekle'] = {i: m for i, m in TS['bekle'].items() if zaman(m['t']) > an - skor.GERI}; TS['skor'] = {i: x for i, x in TS['skor'].items() if x[-1] > (an - timedelta(days=45)).date().isoformat()}; yaz(D/'tumskor.json', TS)
         ars = lig.devir(oku('arsiv.json', None) or lig.bos(lig.sezon(an)), an); n, eksik, h = lig.topla(ars, an, espn, alinan); yaz(D/'arsiv.json', ars)
         Lg[:] = lig.ozet(ars, A or [])
         acik_skor[1] = acik_skor[1] or h
@@ -491,7 +502,7 @@ def main(onbellek=False, son=False):
     if (Y := sorted((R/'yedek').glob('kayit-*.enc'))) and Y[-1].name[6:16] < gun((an - timedelta(days=2)).isoformat()): u.append(dict(d='sari', m=f'Günlük yedek alınamıyor, son yedek {Y[-1].name[14:16]}.{Y[-1].name[11:13]}'))
     if mac_yok: u.append(dict(d='sari', m='iddaa yaklaşan maç göstermiyor; lig arası olabilir'))
     yaz(R/'panel/veri.js', 'window.VERI=' + json.dumps(dict(uretildi=datetime.now(UTC).isoformat(timespec='seconds'), calisma='son' if son else 'tam', alindi=v and v['alindi'], tazeSaat=TAZE_SAAT, lig=LIG, tur={t: {**{x: T[x] for x in ('ad', 'n', 'k', 'risk', 'gun')}, 'kapali': T.get('kapali', False)} for t, T in TUR.items()},
-        maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:2] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, biten=[i for i, x in E.items() if i in acikti and x['durum'] != 'acik'], bos=bos, son=Sn, karne=Kr, dg=Dg, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
+        maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:-1] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, biten=[i for i, x in E.items() if i in acikti and x['durum'] != 'acik'], bos=bos, son=Sn, karne=Kr, dg=Dg, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
     for a, x in dr.items(): print(f"{a:<8} {'TAMAM' if x['ok'] else 'HATA '} {x['mesaj']} ({x['sn']} sn)")
     for x in u: print('MUHAFIZ', x['d'], x['m'])
     return 1 if any(x['d'] == 'kirmizi' for x in u) else 0

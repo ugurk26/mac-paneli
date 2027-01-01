@@ -8,6 +8,7 @@ from kapanis import zaman
 ERKEN, KARAR, DONUS, SON_HAFTA, SON_KUPON = 30, 100, .02, 8, 250
 AILE = {'101': 'Maç sonucu', '102': 'Maç sonucu', '103': 'Maç sonucu', '101902': 'Çifte şans', '101903': 'Çifte şans', '101904': 'Çifte şans', '104': 'Karşılıklı gol', '105': 'Karşılıklı gol',
         '108': 'Gol üstü', '1010': 'Gol üstü', '1012': 'Gol üstü', '109': 'Gol altı', '1011': 'Gol altı', '1013': 'Gol altı'}
+def aile(k): return AILE.get(k) or ('Takım golü' if 10224 <= int(k) <= 10255 else 'Gol altı' if k in ('1015', '1017', '1019') else 'Gol üstü' if k in ('1014', '1016', '1018') else 'İlk yarı')      # kural 10 turleri
 BANT = ((1, 1.2, '1,20 altı oran'), (1.2, 1.5, '1,20–1,50 oran'), (1.5, 2, '1,50–2,00 oran'), (2, 1e9, '2,00 ve üstü oran'))
 GECMIS = dict(kil=.60, yat=.27, tut=.20)      # 2026'nin 2.749 macinda: yatan secimlerin bir golle kacani (10.152 secim); son 24 saatte ihtimali 2+ puan dusenler (yatan, tutan)
 SAYI = {1: 'bir', 2: 'iki', 3: 'üç', 4: 'dört', 5: 'beş'}
@@ -25,8 +26,9 @@ def ad(k, TUR):
 
 
 def uzaklik(k, s, tuttu):
-    """Yatan secimin tutmasi icin skorun en az kac gol degismesi gerekirdi?"""
-    return min(abs(h - s[0]) + abs(a - s[1]) for h in range(s[0] + s[1] + 5) for a in range(s[0] + s[1] + 5) if tuttu(k, [h, a]))
+    """Yatan secimin tutmasi icin skorun en az kac gol degismesi gerekirdi? Ilk yari bahsinde ilk yari skoruna bakilir."""
+    if aile(k) == 'İlk yarı': s = s[2:4]
+    return min(abs(h - s[0]) + abs(a - s[1]) for h in range(s[0] + s[1] + 7) for a in range(s[0] + s[1] + 7) if tuttu(k, [h, a, h, a]))
 
 
 def donus(a, KP):
@@ -76,7 +78,7 @@ def izle(X, LIG):
     """Bahis turu, lig ve oran araligina gore beklenen ile gercek. Cok alana birden bakildigi icin oneri siniri alan sayisina gore zorlasir."""
     G = {}
     for a, r in X:
-        for g in (('Bahis türü', AILE[a['k']]), ('Oran', next(b[2] for b in BANT if b[0] <= a['o'] < b[1])), ('Lig', LIG.get(a['lig'], 'Diğer lig'))): G.setdefault(g, []).append((a, r))
+        for g in (('Bahis türü', aile(a['k'])), ('Oran', next(b[2] for b in BANT if b[0] <= a['o'] < b[1])), ('Lig', LIG.get(a['lig'], 'Diğer lig'))): G.setdefault(g, []).append((a, r))
     O = {g: olc(x) for g, x in G.items()}; sinir = NormalDist().inv_cdf(1 - .025/max(1, sum(o[0] >= KARAR for o in O.values()))); L = []
     for (tip, ad_), (n, m, b, t, z) in O.items():
         L.append(dict(tip=tip, ad=ad_, n=n, mac=m, bek=round(b, 1), tut=t, z=round(z, 2), d='oneri' if n >= KARAR and z <= -sinir else 'erken' if n < ERKEN else 'izle' if z <= -1.5 else 'olagan'))
