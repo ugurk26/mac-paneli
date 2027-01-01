@@ -5,14 +5,14 @@ from datetime import datetime, timedelta, timezone
 from itertools import combinations, product
 from math import ceil, comb, prod
 import numpy as np
-import gozcu, kadro, kapanis, lig, skor, toto
+import ders, gozcu, kadro, kapanis, lig, skor, toto
 from kalibre import kuvvet
 from papi import C, R, al, kota
 
 D = R/'data/sistem'; TR = timezone(timedelta(hours=3)); UTC = timezone.utc
 LIG = {52: 'Süper Lig', 7: 'Şampiyonlar Ligi', 17: 'İngiltere Premier Lig', 8: 'İspanya La Liga',
        35: 'Almanya Bundesliga', 23: 'İtalya Serie A', 34: 'Fransa Ligue 1', 37: 'Hollanda Eredivisie', 238: 'Portekiz Primeira Liga'}
-BILGI = ('Lig', 'Haber', 'Kadro', 'Kapanış', 'Toto')                                              # yalniz bilgi veren ajanlar: hatasi yayini ve kuponu durdurmaz
+BILGI = ('Lig', 'Haber', 'Kadro', 'Kapanış', 'Toto', 'Değerlendirme')                                              # yalniz bilgi veren ajanlar: hatasi yayini ve kuponu durdurmaz
 GRUP = ('52,34,238,7', '23,37,35,17,8')                       # tek istekte en cok 5 lig
 BOS_ARA = timedelta(hours=4)                                  # oran listesi bos geldiyse ayni gun en erken bu kadar sonra yeniden istenir
 ORAN_ISTEK = 2*len(GRUP)                                      # gunluk oran istegi: grup basina iddaa + Pinnacle
@@ -474,7 +474,12 @@ def main(onbellek=False, son=False):
         return None, f"{len(To['acik'])} açık liste, {sum(r['kesin'] for r in To['acik'])} kesin kupon" if To['acik'] else 'açık liste yok'
     dene(dr, 'Toto', f_toto)
     E, Kr = dene(dr, 'Karne', lambda: ((x := karne(K, S)), f"{x[1]['mac']} sonuçlanan maç")) or ({}, dict(tur={}, kal=[], mac=0, hedef=HEDEF_MAC))
-    Kr['kap'] = kapanis.ozet(K, KP, TUR); Kr['karar'] = kapanis.karar(Kr['tur'], TUR)
+    Kr['kap'] = kapanis.ozet(K, KP, TUR); Kr['karar'] = kapanis.karar(Kr['tur'], TUR); Dg = {}
+
+    def f_ders():
+        if len(E) < len(K): raise RuntimeError('karne hazır değil')
+        Dg.update(ders.degerlendir(K, E, S, KP, TUR, LIG, Kr['karar'], an, tuttu)); return None, f"{len(Dg['k'])} kupon yorumlandı, {len(Dg['karar']['l'])} öneri var"
+    dene(dr, 'Değerlendirme', f_ders)
     kt = dene(dr, 'Kota', lambda: ((k := kota()), f'{k[0]}/{k[1]} istek kullanıldı')) or kt; u = muhafiz(dr, v, K, S, kt, datetime.now(UTC), bekleyen, kapi)
     adi = {a['mac']: f"{a['ev']} - {a['dep']}" for k in K for a in k['ayak']}; u += [dict(d='sari', m=f'{adi[i]} maçının {x}') for i, x in sorun]
     if acik_skor[1]: u.append(dict(d='sari', m=acik_skor[1]))
@@ -483,7 +488,7 @@ def main(onbellek=False, son=False):
     if (Y := sorted((R/'yedek').glob('kayit-*.enc'))) and Y[-1].name[6:16] < gun((an - timedelta(days=2)).isoformat()): u.append(dict(d='sari', m=f'Günlük yedek alınamıyor, son yedek {Y[-1].name[14:16]}.{Y[-1].name[11:13]}'))
     if mac_yok: u.append(dict(d='sari', m='iddaa yaklaşan maç göstermiyor; lig arası olabilir'))
     yaz(R/'panel/veri.js', 'window.VERI=' + json.dumps(dict(uretildi=datetime.now(UTC).isoformat(timespec='seconds'), calisma='son' if son else 'tam', alindi=v and v['alindi'], tazeSaat=TAZE_SAAT, lig=LIG, tur={t: {x: T[x] for x in ('ad', 'n', 'k', 'risk', 'gun')} for t, T in TUR.items()},
-        maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:2] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, biten=[i for i, x in E.items() if i in acikti and x['durum'] != 'acik'], bos=bos, son=Sn, karne=Kr, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
+        maclar=[{**m, 'tk': Lg[2].get(m['id'])} for m in A or []], lg=Lg[0], sm=Lg[1], hb=Hb, kd=Kd, toto=To, tskor={i: x[:2] for i, x in TS['skor'].items()}, kupon=[{**k, 'sonuc': E.get(k['id'])} for k in K[-250:]], skor={a['mac']: S[a['mac']] for k in K[-250:] for a in k['ayak'] if a['mac'] in S}, biten=[i for i, x in E.items() if i in acikti and x['durum'] != 'acik'], bos=bos, son=Sn, karne=Kr, dg=Dg, ajan=dr, uyari=u, kota=kt), ensure_ascii=False).replace('</', '<\\/') + ';')
     for a, x in dr.items(): print(f"{a:<8} {'TAMAM' if x['ok'] else 'HATA '} {x['mesaj']} ({x['sn']} sn)")
     for x in u: print('MUHAFIZ', x['d'], x['m'])
     return 1 if any(x['d'] == 'kirmizi' for x in u) else 0

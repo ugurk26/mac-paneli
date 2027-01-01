@@ -3,7 +3,7 @@ import time, copy, json, tempfile, types, unittest
 from datetime import datetime, timedelta, timezone
 import unittest.mock
 import numpy as np
-import bildir
+import bildir, ders
 import sistem as s
 AN = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
 s.skor.al = lambda lig, ay: []; s.lig.time = s.skor.time = s.kadro.time = types.SimpleNamespace(monotonic=time.monotonic, sleep=lambda x: None); s.gozcu.tara, HABER_TARA = lambda an: ([], {'x': None}), s.gozcu.tara; s.toto.time = s.lig.time; s.toto.ham = lambda u: '{"object": []}'; s.kadro.al = lambda lig, i: {}      # testler internete cikmaz, beklemez
@@ -434,6 +434,32 @@ class T(unittest.TestCase):
         for t, n in (('guvenli', 3), ('guvenli', 2), ('dengeli', 4), ('dengeli', 3)): e = copy.deepcopy(next(k for k in K if k['tur'] == 'kombo')); e.update(id=f'{t}{n}', tur=t, ayak=e['ayak'][:n], k=n); E_.append(e)
         S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; T_ = s.karne(K + E_, S)[1]['tur']      # eski kurallarin cok macli gunluk kuponlari yeni tek maclarla toplanmaz
         self.assertEqual({t: x['verilen'] for t, x in T_.items() if t[:7] in ('guvenli', 'dengeli')}, {'guvenli': 1, 'dengeli': 1, 'guvenli-3-eski': 1, 'guvenli-2-eski': 1, 'dengeli-4-eski': 1, 'dengeli-3-eski': 1}); self.assertEqual(sum(x['verilen'] for x in T_.values()), len(K) + 4)
+
+    def test_ders_uzaklik_ve_yorum(self):
+        u = lambda k, h, a: ders.uzaklik(k, [h, a], s.tuttu)
+        self.assertEqual([u('101', 1, 1), u('101', 0, 2), u('102', 3, 0), u('104', 0, 0), u('104', 2, 0), u('105', 2, 1), u('1012', 1, 0), u('1013', 3, 2), u('101903', 1, 1), u('101902', 0, 2)], [1, 3, 3, 2, 1, 1, 3, 2, 1, 2])
+        a = lambda m, k, p, o=1.3: dict(mac=m, lig=17, t='2026-12-25T19:30:00', ev='E' + m, dep='D' + m, k=k, ad=k, p=p, o=o, h=None); S = {'1': [2, 2], '2': [3, 0], '3': 'iptal'}
+        def yap(ayak, kk=None): k = dict(id='x', tur='kombo', k=kk or len(ayak), ayak=ayak, hesap=s.hesap([x['p'] for x in ayak], [x['o'] for x in ayak], kk or len(ayak))); return ders.yorum(k, s.degerlendir(k, S), S, {'1': {'101': .55, '1013': .76}}, s.tuttu)
+        y = yap([a('1', '101', .65)]); self.assertEqual((y['et'], y['l']), ('Kıl payı', [dict(u=1, h=-.1)])); self.assertIn('%65 iken maç başında %55', ' '.join(y['c'])); self.assertIn('Oran aleyhimize', ' '.join(y['c'])); self.assertIn('yaklaşık 4 tanesi yatar', ' '.join(y['c']))
+        y = yap([a('1', '1013', .75), a('2', '101', .8)]); self.assertIn('işaret yoktu', ' '.join(y['c'])); self.assertNotIn('aleyhimize', ' '.join(y['c'])); self.assertEqual(yap([a('1', '101', .6), a('2', '103', .6)])['et'], '2 seçim yattı')
+        self.assertNotIn('işaret yoktu', ' '.join(yap([a('2', '103', .6)])['c']))      # kapanisi bilinmeyen mac icin hukum verilmez
+        self.assertEqual(yap([a('2', '101', .8)])['c'][0], 'Seçim tuttu.'); self.assertIn('Şansın payı', yap([a('2', '101', .1, 9)])['c'][1]); self.assertEqual(yap([a('3', '101', .8)])['et'], 'Maç iptal')
+        self.assertIn('ödeme yatırılanın altında', ' '.join(yap([a('1', '101', .5, 1.5), a('2', '101', .5, 1.5), a('2', '1010', .5, 1.5)], 2)['c'])) ; self.assertIn('2 tane gerekiyordu', ' '.join(yap([a('1', '101', .5, 1.5), a('2', '103', .5, 1.5), a('2', '101', .5, 1.5)], 2)['c']))
+
+    def test_ders_izleme(self):
+        X = lambda n, t, lig=17: [(dict(mac=f'm{i}', k='101', p=.7, o=1.3, lig=lig), i < t) for i in range(n)]; d = lambda *z: {x['ad']: x['d'] for x in ders.izle(X(*z), s.LIG)}['Maç sonucu']
+        self.assertEqual([d(20, 0), d(60, 42), d(60, 33), d(120, 84), d(120, 76), d(120, 60)], ['erken', 'olagan', 'izle', 'olagan', 'izle', 'oneri'])      # az sonucta hukum yok; belirgin sapma ancak 100 secimde oneri olur
+        ayni = [(dict(a, mac=f'm{i//4}'), r) for i, (a, r) in enumerate(X(120, 66))]; self.assertEqual(({x['ad']: x['d'] for x in ders.izle(X(120, 66), s.LIG)}['Maç sonucu'], {x['ad']: x['d'] for x in ders.izle(ayni, s.LIG)}['Maç sonucu']), ('oneri', 'izle'))      # ayni mactaki secimler ayri kanit sayilmaz
+        D = dict(tek=dict(n=100, hedef=100, durum='zarar'), kombo=dict(n=7, hedef=100, durum='bekle'), yuksek=dict(n=9, hedef=100, durum='bekle')); r = ders.kararlar(ders.izle(X(120, 60), s.LIG), D, s.TUR); self.assertTrue(any('sınayalım mı' in x for x in r['l'])); self.assertIn('Günün tek maçı 100 sonuçta zararda', r['l'][-1]); self.assertIn('Yüksek oran: 9 / 100', r['not_'])
+
+    def test_ders_butun(self):
+        K, *_ = ver(); S = {a['mac']: [2, 1] for k in K[:-1] for a in k['ayak']}; E, Kr = s.karne(K, S); once = copy.deepcopy((K, E, S)); r = ders.degerlendir(K, E, S, {}, s.TUR, s.LIG, s.kapanis.karar(Kr['tur'], s.TUR), AN + timedelta(days=3), s.tuttu)
+        self.assertEqual((K, E, S), once); self.assertEqual(set(r['k']), {i for i, x in E.items() if x['durum'] != 'acik'}); self.assertEqual(r['gen']['sec'], len({(a['mac'], a['k']) for k in K if k['tur'] != 'kiyas' for a in k['ayak'] if a['mac'] in S})); self.assertEqual(sum(h['n'] for h in r['hafta']), r['gen']['n']); self.assertEqual(r['gen']['don'], [0, 0, 0, 0]); json.dumps(r)
+        self.assertEqual([h['h'] for h in r['hafta']], sorted({h['h'] for h in r['hafta']}, reverse=True)); self.assertEqual(ders.pazartesi('2026-12-27T22:30:00').isoformat(), '2026-12-28')      # Turkiye saatiyle pazartesi 01.30
+        b = ders.degerlendir([], {}, {}, {}, s.TUR, s.LIG, {}, AN, s.tuttu); self.assertEqual((b['hafta'], b['izle'], b['karar']), ([], [], dict(l=[], not_=None)))
+
+    def test_ders_hatasi_yayini_durdurmaz(self):
+        self.assertIn('Değerlendirme', s.BILGI); dr = {}; s.dene(dr, 'Değerlendirme', lambda: 1/0); u = s.muhafiz(dr, dict(alindi=AN.isoformat()), [], {}, None, AN, 0, []); self.assertEqual([x['d'] for x in u], ['sari'])
 
     def test_karne_tekrar_saymaz(self):
         K, *_ = ver(); S = {a['mac']: [2, 1] for k in K for a in k['ayak']}; E, r = s.karne(K, S); self.assertEqual(r['mac'], len({a['mac'] for k in K if k['tur'] != 'kiyas' for a in k['ayak']})); self.assertTrue(all(e['durum'] != 'acik' for e in E.values()))
