@@ -355,6 +355,15 @@ class T(unittest.TestCase):
             with mock.patch.object(papi.urllib.request, 'urlopen', mock.Mock(side_effect=OSError('GIZLI'))), self.assertRaises(RuntimeError) as h: papi.al('y')
             self.assertNotIn('GIZLI', str(h.exception))
 
+    def test_son_izni(self):
+        """Cok calismali gunlerde son kontrol, oran isteklerinin ve yeniden denemelerin payini yiyemez."""
+        an = lambda g: datetime(2027, 1, g, 12, tzinfo=timezone.utc); self.assertTrue(s.son_izni(250, an(1))); self.assertTrue(s.son_izni(8, an(31))); self.assertFalse(s.son_izni(7, an(31)))
+        for g in range(1, 32):
+            n = 31 - g + 1; kalan = 250
+            while s.son_izni(kalan, an(g)): kalan -= 2      # en pahali son kontrol 2 istek
+            self.assertGreaterEqual(kalan, s.ORAN_ISTEK*n + min(s.SON_PAY, 3*n) + n - 2, g)      # sinirda yapilan son kontrol en cok 2 eksiltir
+            if s.son_izni(kalan + 2, an(g)): self.assertTrue(s.butce(kalan + 2, an(g))[1], g)      # eski sinirdan gevsek olamaz
+
     def test_butce(self):
         self.assertEqual(s.butce(225, AN), (12, True)); self.assertEqual(s.butce(41, AN), (1, False)); self.assertEqual(s.butce(38, AN), (0, False)); self.assertEqual(s.butce(8, AN), (0, False))
         self.assertEqual(s.butce(8, datetime(2026, 12, 31, 6, tzinfo=timezone.utc)), (4, True))      # ayin son gunu: oran istekleri ayrilir

@@ -16,6 +16,7 @@ BILGI = ('Lig', 'Haber', 'Kadro', 'Kapanış', 'Toto')                          
 GRUP = ('52,34,238,7', '23,37,35,17,8')                       # tek istekte en cok 5 lig
 BOS_ARA = timedelta(hours=4)                                  # oran listesi bos geldiyse ayni gun en erken bu kadar sonra yeniden istenir
 ORAN_ISTEK = 2*len(GRUP)                                      # gunluk oran istegi: grup basina iddaa + Pinnacle
+SON_PAY = 25                                                  # son kontrol bu payi ay sonuna kadar harcamaz: gunde cok calisma varken oran istegi aksarsa yeniden denemeye hak kalsin
 YEDEK = 10                                                    # bosa giden istekler icin ay sonuna kadar saklanan pay
 PAZAR = {'101': {'101': 'MS 1', '102': 'MS X', '103': 'MS 2'}, '104': {'104': 'KG var', '105': 'KG yok'}, '108': {'108': '1,5 üst', '109': '1,5 alt'},
          '1010': {'1010': '2,5 üst', '1011': '2,5 alt'}, '1012': {'1012': '3,5 üst', '1013': '3,5 alt'}}
@@ -284,6 +285,11 @@ def butce(kalan, an):
     return max(0, min(12, bos, ceil(1.5*bos/g))), bos >= g      # skorlar oranlarin payini yiyemez
 
 
+def son_izni(kalan, an):
+    """Son kontrol Pinnacle'a sorabilir mi? Yalniz bilgi verir; bu yuzden oranlarin ve yeniden denemelerin payina dokunamaz. Pay ayin son gunlerinde azalir."""
+    g = calendar.monthrange(an.year, an.month)[1] - an.day + 1; return kalan - ORAN_ISTEK*g - min(YEDEK, 2*(g - 1)) >= g + min(SON_PAY, 3*g)
+
+
 def son_isle(son, K, S, A, an):
     """Acik kuponlardaki baslamamis secimlerin guncel ihtimalini yazar. Verilmis kupona dokunmaz."""
     P = {(m['id'], s['k']): s['p'] for m in A for s in m['sec']}; n = zayif = 0
@@ -370,7 +376,7 @@ def main(onbellek=False, son=False):
     yeniden = bool(son and kt and not e['maclar'] and an - datetime.fromisoformat(e['alindi']) >= BOS_ARA and butce(kt[1] - kt[0], an)[1])      # gece bos gelen liste gun icinde dolabilir; ay sonuna yetecek hak yoksa istenmez
     if yeniden: son = False
     sorulan = list(e.get('sorulan', [])) if son or yeniden else []; n0 = len(sorulan)      # bugun skoru sorulan maclar: gunluk skor siniri butun calismalarin toplamina uygulanir
-    kalan = kt[1] - kt[0] if kt else 0; bekleyen = 0; skor_b = butce(kalan + n0, an)[0] if kt else 0; son_izin = butce(kalan, an)[1]; Sn = oku('son.json', {})
+    kalan = kt[1] - kt[0] if kt else 0; bekleyen = 0; skor_b = butce(kalan + n0, an)[0] if kt else 0; son_izin = son_izni(kalan, an); Sn = oku('son.json', {})
 
     sorun = []; acikti = {k['id'] for k in K if degerlendir(k, S)['durum'] == 'acik'}      # bu calismada sonuclanan kuponlar telefona bildirilir
 
