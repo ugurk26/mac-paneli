@@ -6,6 +6,7 @@ import numpy as np
 from kalibre import kuvvet
 
 EN_COK, DENEME, SURE = 12, 3, 120    # calisma basina istek; bir mac en cok kac kez denenir; calisma basina saniye
+BITIS, GEC = timedelta(hours=2), timedelta(hours=24)      # ucretsiz plan gecmisi yalniz biten macta verir: once istenmez; bu kadar sonra hala kapaliysa sorun sayilir
 BAYAT = timedelta(hours=3)           # son fiyat mactan bu kadar once kesildiyse kapanis sayilmaz
 
 
@@ -27,14 +28,18 @@ def coz(v, t, PAZAR, CS):
 
 
 def topla(KP, K, an, getir, PAZAR, CS, en_cok=EN_COK):
-    """Baslamis kupon maclarinin kapanisini ekler. KP: {mac: {secim: ihtimal}} ya da {'n': deneme sayisi}. Ilk genel hatada durur. Doner: (yeni, kalan, sorun)."""
-    M = {a['mac']: a['t'] for k in K for a in k['ayak'] if zaman(a['t']) + timedelta(minutes=15) < an}; bas = time.monotonic(); yeni = say = 0; sorun = None
+    """Bitmis kupon maclarinin kapanisini ekler. Uzayan mac (RESTRICTED_ACCESS) atlanir, sonraki calismada yeniden denenir. KP: {mac: {secim: ihtimal}} ya da {'n': deneme sayisi}. Ilk genel hatada durur. Doner: (yeni, kalan, sorun)."""
+    M = {a['mac']: a['t'] for k in K for a in k['ayak'] if zaman(a['t']) + BITIS < an}; bas = time.monotonic(); yeni = say = 0; sorun = None
     I = [i for i in sorted(M, key=lambda i: M[i], reverse=True) if i not in KP or 0 < KP[i].get('n', 0) < DENEME]
     for i in I[:en_cok]:
         if time.monotonic() - bas > SURE: break
         try: C = coz(getir(i), zaman(M[i]), PAZAR, CS)
         except (KeyError, TypeError, AttributeError, ValueError): C = {}
-        except RuntimeError as e: sorun = f'Kapanış oranları alınamadı ({str(e)[:60]})'; break
+        except RuntimeError as e:
+            if 'RESTRICTED_ACCESS' in str(e) and an - zaman(M[i]) < GEC: continue
+            sorun = f'Kapanış oranları alınamadı ({str(e)[:60]})'
+            if 'RESTRICTED_ACCESS' not in str(e): break
+            C = {}
         say += 1; KP[i] = C or dict(n=KP.get(i, {}).get('n', 0) + 1); yeni += bool(C)
     return yeni, len(I) - say, sorun
 

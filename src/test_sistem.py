@@ -270,6 +270,12 @@ class T(unittest.TestCase):
         self.assertEqual((q.count('a'), q.count('b')), (1, 3)); O = kp.ozet(K, KP); self.assertEqual((O['hepsi']['n'], O['tek']['n'], O['kiyas']['n']), (1, 1, 1)); self.assertAlmostEqual(O['hepsi']['har'], C['101'] - .6, 3); self.assertAlmostEqual(O['hepsi']['deg'], 1.2*C['101'] - 1, 3); self.assertIsNone(O['hepsi']['hp'])
         def hata(i): q.append(i); raise RuntimeError('OddsPapi 429')
         q.clear(); self.assertEqual(kp.topla({}, K, AN, hata, s.PAZAR, s.CS)[:2], (0, 3)); self.assertEqual(len(q), 1); self.assertEqual(kp.topla({}, [dict(ayak=[dict(a('d'), t=(AN + timedelta(hours=1)).isoformat()[:19])])], AN, hata, s.PAZAR, s.CS), (0, 0, None))
+        def kisit(i):       # ucretsiz plan: bitmemis macin gecmisi kapali
+            q.append(i)
+            if i == 'u': raise RuntimeError('OddsPapi 403: {"error":{"code":"RESTRICTED_ACCESS"}}')
+            return iyi
+        m = lambda i, saat: dict(ayak=[dict(a(i), t=(AN - timedelta(hours=saat)).isoformat()[:19])]); q.clear(); KP = {}; self.assertEqual(kp.topla(KP, [m('u', 2.5), m('a', 4), m('y', 1)], AN, kisit, s.PAZAR, s.CS), (1, 1, None)); self.assertEqual((q, set(KP)), (['u', 'a'], {'a'}))      # oynanan mac istenmez, uzayan mac bitenleri engellemez ve hakki yanmaz
+        q.clear(); KP = {}; r = kp.topla(KP, [m('u', 30)], AN, kisit, s.PAZAR, s.CS); self.assertIn('alınamadı', r[2]); self.assertEqual(KP, {'u': {'n': 1}})      # bir gun sonra hala kapaliysa soylenir
         T_ = lambda n, net: dict(verilen=n, biten=n, kazanan=5, tutar=1, net=net, bek=0, bekk=4.); r = kp.karar({'tek': T_(99, -9), 'guvenli': T_(100, -9), 'dengeli': T_(130, 9), 'guvenli-2-eski': T_(200, -9), 'kiyas': T_(200, -9)}, s.TUR); self.assertEqual({k: x['durum'] for k, x in r.items()}, dict(tek='bekle', guvenli='zarar', dengeli='surer'))
         E_ = [dict(tur='guvenli', ayak=[a('a'), a('b')]), dict(tur='guvenli', ayak=[a('a')])]; z = kp.ozet(E_, {'a': {'101': .7}, 'b': {'101': .5}}, s.TUR); self.assertEqual((z['guvenli']['n'], z['guvenli-2-eski']['n'], z['hepsi']['n']), (1, 2, 2))      # eski ikili yeni tek macin satirina karismaz
 
